@@ -569,9 +569,9 @@ putSubst subst = do
     let incr' = incr { tciSubst = subst }
     modify (\rw -> rw { tiIncremental = incr' })
 
--- | Get a fresh unification var number.
-getFreshTypeIndex :: TI TypeIndex
-getFreshTypeIndex = do
+-- | Create a fresh unification var number.
+makeFreshTypeIndex :: TI TypeIndex
+makeFreshTypeIndex = do
     incr <- gets tiIncremental
     let next = tciNextTypeIndex incr
     let incr' = incr { tciNextTypeIndex = next + 1 }
@@ -580,8 +580,8 @@ getFreshTypeIndex = do
 
 -- | Construct a new (unification) type variable with explicit provenance.
 --   Convert the schema name provenance to type provenance.
-getProvenancedTyVar :: TypeProvenance -> TI Type
-getProvenancedTyVar prov = TyUnifyVar prov <$> getFreshTypeIndex
+makeProvenancedTyVar :: TypeProvenance -> TI Type
+makeProvenancedTyVar prov = TyUnifyVar prov <$> makeFreshTypeIndex
 
 -- | Construct a fresh type variable.
 --
@@ -592,14 +592,14 @@ getProvenancedTyVar prov = TyUnifyVar prov <$> getFreshTypeIndex
 --   unified with it to be preferred. If no such thing happens though
 --   this will be the position that gets attached to the quantifier
 --   binding in generalize.
-getFreshTyVar :: Pos -> TI Type
-getFreshTyVar pos = getProvenancedTyVar $ TypeFresh pos
+makeFreshTyVar :: Pos -> TI Type
+makeFreshTyVar pos = makeProvenancedTyVar $ TypeFresh pos
 
 -- | Construct a new type variable to use as a placeholder after an
 --   error occurs. Ultimately this is the same as a fresh type
 --   variable, but we remember that it arose from an error.
-getErrorTyVar :: Pos -> TI Type
-getErrorTyVar pos = getProvenancedTyVar $ TypeFailed pos
+makeErrorTyVar :: Pos -> TI Type
+makeErrorTyVar pos = makeProvenancedTyVar $ TypeFailed pos
 
 -- | Add (any) message.
 recordMessage :: Message -> TI ()
@@ -643,7 +643,7 @@ instantiateForalls fnName vars = do
            let prov' = case prov of
                  SchemaNameExplicit pos -> TypeFromForallNamed pos x fnName
                  SchemaNameImplicit pos -> TypeFromForallFresh pos x fnName
-           t <- getProvenancedTyVar prov'
+           t <- makeProvenancedTyVar prov'
            return (x, (Current, ConcreteType t))
      Map.fromList <$> mapM once vars
 
@@ -700,7 +700,7 @@ condenseFunctions errPos ty = case ty of
                         let dups' = PP.hsep $ map PP.pretty $ Map.keys dups
                         recordError errPos $ "Function has duplicate" <+>
                                              "parameter names:" <+> dups'
-                        getErrorTyVar errPos
+                        makeErrorTyVar errPos
             _ ->
                 pure ty
     _ ->
@@ -1362,7 +1362,7 @@ unify exp0 pos found0 = visit [] exp0 found0
                           "with" <+> found' <+> "because" <+> i' <+>
                           "appears within" <+> ty' <> "."
                        ]
-                      getErrorTyVar pos
+                      makeErrorTyVar pos
 
         -- recurse into one nested type
         let recOnce exp' found' =
@@ -1787,7 +1787,7 @@ inferVar pos x = do
     case ScopedMap.lookup x env of
         Nothing -> do
             recordError pos $ "Unbound variable:" <+> x'
-            getErrorTyVar pos
+            makeErrorTyVar pos
         Just (_prevpos, lc, _rebindable, Forall as t)
           | Set.member lc avail -> do
               when (Util.isDeprecated lc) $
@@ -1808,7 +1808,7 @@ inferVar pos x = do
                   cmd = "`enable_" <> how <> "`."
               recordComment pos $ "This command is available only" <+>
                                   "after running" <+> cmd
-              getErrorTyVar pos
+              makeErrorTyVar pos
 
 -- | Infer the type for an expression.
 --
@@ -1821,7 +1821,7 @@ inferExpr expr = case expr of
     CType pos s   -> return (CType pos s, tType (TypeFromElement pos TyCtxExpr))
 
     Array pos [] -> do
-        a <- getFreshTyVar pos
+        a <- makeFreshTyVar pos
         return (Array pos [], tArray (TypeFromElement pos TyCtxConstant) a)
 
     Array pos (e:es) -> do
@@ -1830,8 +1830,8 @@ inferExpr expr = case expr of
         return (Array pos (e':es'), tArray (TypeFromElement pos TyCtxExpr) t)
 
     Block pos body -> do
-        ctx <- getFreshTyVar pos
-        tyResult <- getFreshTyVar pos
+        ctx <- makeFreshTyVar pos
+        tyResult <- makeFreshTyVar pos
         let ty = tApply (TypeFromElement pos TyCtxExpr) ctx tyResult
         pushScope
         body' <- inferBlock pos ctx ty body
@@ -1856,7 +1856,7 @@ inferExpr expr = case expr of
     Index pos ar ix -> do
         (ar',at) <- inferExpr ar
         ix'      <- checkExpr ix (tInt (TypeFromContext (Pos.getPos ix) TyCtxExpr))
-        t        <- getFreshTyVar pos
+        t        <- makeFreshTyVar pos
         let pos'ar = Pos.getPos ar'
             prov = TypeFromContext pos'ar TyCtxExpr
         unify (tArray prov t) pos'ar at
@@ -1873,18 +1873,18 @@ inferExpr expr = case expr of
                   let n' = PP.pretty n
                   recordError pos $
                       "Record type has no field named" <+> n'
-                  getErrorTyVar pos
+                  makeErrorTyVar pos
             TyUnifyVar _ _ -> do
                 let n' = PP.pretty n
                 recordError pos $
                     "Cannot infer a record type for field" <+> n' <>
                     "; please use a type annotation"
-                getErrorTyVar pos
+                makeErrorTyVar pos
             _ -> do
                 let t1' = prettyType t1
                 recordError pos $
                     "Record lookup on non-record value of type" <+> t1'
-                getErrorTyVar pos
+                makeErrorTyVar pos
         return (Lookup pos e1 n, elTy)
 
     TLookup pos e i -> do
@@ -1899,18 +1899,18 @@ inferExpr expr = case expr of
                       n' = PP.viaShow $ length tys
                   recordError pos $
                       "Tuple index" <+> i' <+> "out of bounds; limit is" <+> n'
-                  getErrorTyVar pos
+                  makeErrorTyVar pos
             TyUnifyVar _ _ -> do
                 let i' = PP.viaShow i
                 recordError pos $
                     "Cannot infer tuple arity for lookup of element" <+> i' <>
                     "; please use a type annotation"
-                getErrorTyVar pos
+                makeErrorTyVar pos
             _ -> do
                 let t1' = prettyType t1
                 recordError pos $ "Tuple lookup on non-tuple value of type" <+>
                                   t1'
-                getErrorTyVar pos
+                makeErrorTyVar pos
         return (TLookup pos e1 i, elTy)
 
     Var pos x -> do
@@ -2171,7 +2171,7 @@ inferExpr expr = case expr of
 
                   let (_args, argtys) = unzip arginfo
                       namedArgtys = Map.map (\(_namepos, _arg, argty) -> argty) namedArginfo
-                  ret <- getFreshTyVar pos
+                  ret <- makeFreshTyVar pos
                   let prov = TypeFromElement argspos TyCtxArgList
                       ty' = TyFunc prov noNames argtys namedArgtys ret
 
@@ -2302,7 +2302,7 @@ inferExpr expr = case expr of
                   when (Pos.differentLines trailing leading) $
                       recordComment argpos "Did you forget a semicolon?"
                   -- Return a fresh tyvar as an error placeholder.
-                  getErrorTyVar pos
+                  makeErrorTyVar pos
 
         (f', ty'f) <- inferExpr f
         ty'f' <- expandFully (Pos.getPos f) ty'f
@@ -2390,7 +2390,7 @@ checkExpr e t = do
 inferPattern :: Rebindable -> Pattern -> TI (Type, Pattern)
 inferPattern rebindable pat = do
     let resolveType pos mt = case mt of
-          Nothing -> getFreshTyVar pos
+          Nothing -> makeFreshTyVar pos
           Just t -> checkType kindStar t
 
     case pat of
@@ -2418,7 +2418,7 @@ inferPattern rebindable pat = do
                             Forall [] oldt' -> pure oldt'
                             Forall (_ : _) _ -> do
                                 croak "Polymorphic objects cannot be rebound"
-                                getErrorTyVar xpos
+                                makeErrorTyVar xpos
                         when (prevrb == ReadOnlyVar) $
                             croak "Previous binding was not tagged 'rebindable'"
                         unify oldt prevpos t
@@ -2659,7 +2659,7 @@ inferStmt atSyntacticTopLevel blockprov ctx s =
             -- syntax. FUTURE: consider relaxing the requirement.
             let sprov = TypeFromElement spos TyCtxStmt
             let tm = TyCon sprov TopLevel
-            tx <- getFreshTyVar spos
+            tx <- makeFreshTyVar spos
             unify (tApply blockprov ctx tx) spos (tApply sprov tm tx)
             return s
         StmtTypedef allpos apos a ty -> do
@@ -3043,7 +3043,7 @@ checkType kindExpected0 ty0 = do
     -- error message.
     result <- runExceptT (visit kindExpected0 ty0)
     case result of
-        Left failpos -> getErrorTyVar failpos
+        Left failpos -> makeErrorTyVar failpos
         Right ty -> pure ty
 
   where
@@ -3413,7 +3413,7 @@ checkTypedef ppopts contextLC incr name schema = do
                     let name' = PP.pretty name
                     recordError pos $ "Expansion of typedef" <+> name' <+>
                                       " may not be polymorphic"
-                    getErrorTyVar pos
+                    makeErrorTyVar pos
           ty' <- checkType kindStar ty
           tyenv <- getTyEnv
           case ScopedMap.lookup name tyenv of
@@ -3424,7 +3424,7 @@ checkTypedef ppopts contextLC incr name schema = do
                   let pos = Pos.getPos ty
                   let name' = PP.pretty name
                   recordError pos $ "Redefinition of type" <+> name'
-                  getErrorTyVar pos
+                  makeErrorTyVar pos
 
     let avail = Set.fromList $ case contextLC of
             Current -> [Current]
