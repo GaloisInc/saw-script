@@ -871,9 +871,9 @@ span.spaces    { background: white }
 <span class="lineno">  852 </span><span class="spaces">    </span><span class="istickedoff">let incr' = incr { tciSubst = subst }</span>
 <span class="lineno">  853 </span><span class="spaces">    </span><span class="istickedoff">modify (\rw -&gt; rw { tiIncremental = incr' })</span></span>
 <span class="lineno">  854 </span>
-<span class="lineno">  855 </span>-- | Get a fresh unification var number.
-<span class="lineno">  856 </span>getFreshTypeIndex :: TI TypeIndex
-<span class="lineno">  857 </span><span class="decl"><span class="istickedoff">getFreshTypeIndex = do</span>
+<span class="lineno">  855 </span>-- | Create a fresh unification var number.
+<span class="lineno">  856 </span>makeFreshTypeIndex :: TI TypeIndex
+<span class="lineno">  857 </span><span class="decl"><span class="istickedoff">makeFreshTypeIndex = do</span>
 <span class="lineno">  858 </span><span class="spaces">    </span><span class="istickedoff">incr &lt;- gets tiIncremental</span>
 <span class="lineno">  859 </span><span class="spaces">    </span><span class="istickedoff">let next = tciNextTypeIndex incr</span>
 <span class="lineno">  860 </span><span class="spaces">    </span><span class="istickedoff">let incr' = incr { tciNextTypeIndex = next + 1 }</span>
@@ -882,8 +882,8 @@ span.spaces    { background: white }
 <span class="lineno">  863 </span>
 <span class="lineno">  864 </span>-- | Construct a new (unification) type variable with explicit provenance.
 <span class="lineno">  865 </span>--   Convert the schema name provenance to type provenance.
-<span class="lineno">  866 </span>getProvenancedTyVar :: TypeProvenance -&gt; TI Type
-<span class="lineno">  867 </span><span class="decl"><span class="istickedoff">getProvenancedTyVar prov = TyUnifyVar prov &lt;$&gt; getFreshTypeIndex</span></span>
+<span class="lineno">  866 </span>makeProvenancedTyVar :: TypeProvenance -&gt; TI Type
+<span class="lineno">  867 </span><span class="decl"><span class="istickedoff">makeProvenancedTyVar prov = TyUnifyVar prov &lt;$&gt; makeFreshTypeIndex</span></span>
 <span class="lineno">  868 </span>
 <span class="lineno">  869 </span>-- | Construct a fresh type variable.
 <span class="lineno">  870 </span>--
@@ -894,14 +894,14 @@ span.spaces    { background: white }
 <span class="lineno">  875 </span>--   unified with it to be preferred. If no such thing happens though
 <span class="lineno">  876 </span>--   this will be the position that gets attached to the quantifier
 <span class="lineno">  877 </span>--   binding in generalize.
-<span class="lineno">  878 </span>getFreshTyVar :: Pos -&gt; TI Type
-<span class="lineno">  879 </span><span class="decl"><span class="istickedoff">getFreshTyVar pos = getProvenancedTyVar $ TypeFresh pos</span></span>
+<span class="lineno">  878 </span>makeFreshTyVar :: Pos -&gt; TI Type
+<span class="lineno">  879 </span><span class="decl"><span class="istickedoff">makeFreshTyVar pos = makeProvenancedTyVar $ TypeFresh pos</span></span>
 <span class="lineno">  880 </span>
 <span class="lineno">  881 </span>-- | Construct a new type variable to use as a placeholder after an
 <span class="lineno">  882 </span>--   error occurs. Ultimately this is the same as a fresh type
 <span class="lineno">  883 </span>--   variable, but we remember that it arose from an error.
-<span class="lineno">  884 </span>getErrorTyVar :: Pos -&gt; TI Type
-<span class="lineno">  885 </span><span class="decl"><span class="istickedoff">getErrorTyVar pos = getProvenancedTyVar $ TypeFailed <span class="nottickedoff">pos</span></span></span>
+<span class="lineno">  884 </span>makeErrorTyVar :: Pos -&gt; TI Type
+<span class="lineno">  885 </span><span class="decl"><span class="istickedoff">makeErrorTyVar pos = makeProvenancedTyVar $ TypeFailed <span class="nottickedoff">pos</span></span></span>
 <span class="lineno">  886 </span>
 <span class="lineno">  887 </span>-- | Add (any) message.
 <span class="lineno">  888 </span>recordMessage :: Message -&gt; TI ()
@@ -945,7 +945,7 @@ span.spaces    { background: white }
 <span class="lineno">  926 </span><span class="spaces">           </span><span class="istickedoff">let prov' = case prov of</span>
 <span class="lineno">  927 </span><span class="spaces">                 </span><span class="istickedoff">SchemaNameExplicit pos -&gt; TypeFromForallNamed pos x fnName</span>
 <span class="lineno">  928 </span><span class="spaces">                 </span><span class="istickedoff">SchemaNameImplicit pos -&gt; TypeFromForallFresh <span class="nottickedoff">pos</span> <span class="nottickedoff">x</span> <span class="nottickedoff">fnName</span></span>
-<span class="lineno">  929 </span><span class="spaces">           </span><span class="istickedoff">t &lt;- getProvenancedTyVar prov'</span>
+<span class="lineno">  929 </span><span class="spaces">           </span><span class="istickedoff">t &lt;- makeProvenancedTyVar prov'</span>
 <span class="lineno">  930 </span><span class="spaces">           </span><span class="istickedoff">return (x, (Current, ConcreteType t))</span>
 <span class="lineno">  931 </span><span class="spaces">     </span><span class="istickedoff">Map.fromList &lt;$&gt; mapM once vars</span></span>
 <span class="lineno">  932 </span>
@@ -1002,7 +1002,7 @@ span.spaces    { background: white }
 <span class="lineno">  983 </span><span class="spaces">                        </span><span class="istickedoff">let dups' = PP.hsep $ map PP.pretty $ Map.keys dups</span>
 <span class="lineno">  984 </span><span class="spaces">                        </span><span class="istickedoff">recordError errPos $ &quot;Function has duplicate&quot; &lt;+&gt;</span>
 <span class="lineno">  985 </span><span class="spaces">                                             </span><span class="istickedoff">&quot;parameter names:&quot; &lt;+&gt; dups'</span>
-<span class="lineno">  986 </span><span class="spaces">                        </span><span class="istickedoff">getErrorTyVar <span class="nottickedoff">errPos</span></span>
+<span class="lineno">  986 </span><span class="spaces">                        </span><span class="istickedoff">makeErrorTyVar <span class="nottickedoff">errPos</span></span>
 <span class="lineno">  987 </span><span class="spaces">            </span><span class="istickedoff">_ -&gt;</span>
 <span class="lineno">  988 </span><span class="spaces">                </span><span class="istickedoff">pure ty</span>
 <span class="lineno">  989 </span><span class="spaces">    </span><span class="istickedoff">_ -&gt;</span>
@@ -1664,7 +1664,7 @@ span.spaces    { background: white }
 <span class="lineno"> 1645 </span><span class="spaces">                          </span><span class="istickedoff">&quot;with&quot; &lt;+&gt; found' &lt;+&gt; &quot;because&quot; &lt;+&gt; i' &lt;+&gt;</span>
 <span class="lineno"> 1646 </span><span class="spaces">                          </span><span class="istickedoff">&quot;appears within&quot; &lt;+&gt; ty' &lt;&gt; &quot;.&quot;</span>
 <span class="lineno"> 1647 </span><span class="spaces">                       </span><span class="istickedoff">]</span>
-<span class="lineno"> 1648 </span><span class="spaces">                      </span><span class="istickedoff">getErrorTyVar <span class="nottickedoff">pos</span></span>
+<span class="lineno"> 1648 </span><span class="spaces">                      </span><span class="istickedoff">makeErrorTyVar <span class="nottickedoff">pos</span></span>
 <span class="lineno"> 1649 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno"> 1650 </span><span class="spaces">        </span><span class="istickedoff">-- recurse into one nested type</span>
 <span class="lineno"> 1651 </span><span class="spaces">        </span><span class="istickedoff">let recOnce exp' found' =</span>
@@ -2089,7 +2089,7 @@ span.spaces    { background: white }
 <span class="lineno"> 2070 </span><span class="spaces">    </span><span class="istickedoff">case ScopedMap.lookup x env of</span>
 <span class="lineno"> 2071 </span><span class="spaces">        </span><span class="istickedoff">Nothing -&gt; do</span>
 <span class="lineno"> 2072 </span><span class="spaces">            </span><span class="istickedoff">recordError pos $ &quot;Unbound variable:&quot; &lt;+&gt; x'</span>
-<span class="lineno"> 2073 </span><span class="spaces">            </span><span class="istickedoff">getErrorTyVar <span class="nottickedoff">pos</span></span>
+<span class="lineno"> 2073 </span><span class="spaces">            </span><span class="istickedoff">makeErrorTyVar <span class="nottickedoff">pos</span></span>
 <span class="lineno"> 2074 </span><span class="spaces">        </span><span class="istickedoff">Just (_prevpos, lc, _rebindable, Forall as t)</span>
 <span class="lineno"> 2075 </span><span class="spaces">          </span><span class="istickedoff">| Set.member lc avail -&gt; do</span>
 <span class="lineno"> 2076 </span><span class="spaces">              </span><span class="istickedoff">when (Util.isDeprecated lc) $</span>
@@ -2110,7 +2110,7 @@ span.spaces    { background: white }
 <span class="lineno"> 2091 </span><span class="spaces">                  </span><span class="istickedoff">cmd = &quot;`enable_&quot; &lt;&gt; how &lt;&gt; &quot;`.&quot;</span>
 <span class="lineno"> 2092 </span><span class="spaces">              </span><span class="istickedoff">recordComment pos $ &quot;This command is available only&quot; &lt;+&gt;</span>
 <span class="lineno"> 2093 </span><span class="spaces">                                  </span><span class="istickedoff">&quot;after running&quot; &lt;+&gt; cmd</span>
-<span class="lineno"> 2094 </span><span class="spaces">              </span><span class="istickedoff">getErrorTyVar <span class="nottickedoff">pos</span></span></span>
+<span class="lineno"> 2094 </span><span class="spaces">              </span><span class="istickedoff">makeErrorTyVar <span class="nottickedoff">pos</span></span></span>
 <span class="lineno"> 2095 </span>
 <span class="lineno"> 2096 </span>-- | Infer the type for an expression.
 <span class="lineno"> 2097 </span>--
@@ -2123,7 +2123,7 @@ span.spaces    { background: white }
 <span class="lineno"> 2104 </span><span class="spaces">    </span><span class="istickedoff">CType pos s   -&gt; return (CType pos s, tType <span class="nottickedoff">(TypeFromElement pos TyCtxExpr)</span>)</span>
 <span class="lineno"> 2105 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno"> 2106 </span><span class="spaces">    </span><span class="istickedoff">Array pos [] -&gt; do</span>
-<span class="lineno"> 2107 </span><span class="spaces">        </span><span class="istickedoff">a &lt;- getFreshTyVar pos</span>
+<span class="lineno"> 2107 </span><span class="spaces">        </span><span class="istickedoff">a &lt;- makeFreshTyVar pos</span>
 <span class="lineno"> 2108 </span><span class="spaces">        </span><span class="istickedoff">return (Array <span class="nottickedoff">pos</span> [], tArray (TypeFromElement pos TyCtxConstant) a)</span>
 <span class="lineno"> 2109 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno"> 2110 </span><span class="spaces">    </span><span class="istickedoff">Array pos (e:es) -&gt; do</span>
@@ -2132,8 +2132,8 @@ span.spaces    { background: white }
 <span class="lineno"> 2113 </span><span class="spaces">        </span><span class="istickedoff">return (Array pos (e':es'), tArray (TypeFromElement pos TyCtxExpr) t)</span>
 <span class="lineno"> 2114 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno"> 2115 </span><span class="spaces">    </span><span class="istickedoff">Block pos body -&gt; do</span>
-<span class="lineno"> 2116 </span><span class="spaces">        </span><span class="istickedoff">ctx &lt;- getFreshTyVar <span class="nottickedoff">pos</span></span>
-<span class="lineno"> 2117 </span><span class="spaces">        </span><span class="istickedoff">tyResult &lt;- getFreshTyVar <span class="nottickedoff">pos</span></span>
+<span class="lineno"> 2116 </span><span class="spaces">        </span><span class="istickedoff">ctx &lt;- makeFreshTyVar <span class="nottickedoff">pos</span></span>
+<span class="lineno"> 2117 </span><span class="spaces">        </span><span class="istickedoff">tyResult &lt;- makeFreshTyVar <span class="nottickedoff">pos</span></span>
 <span class="lineno"> 2118 </span><span class="spaces">        </span><span class="istickedoff">let ty = tApply (TypeFromElement pos <span class="nottickedoff">TyCtxExpr</span>) ctx tyResult</span>
 <span class="lineno"> 2119 </span><span class="spaces">        </span><span class="istickedoff">pushScope</span>
 <span class="lineno"> 2120 </span><span class="spaces">        </span><span class="istickedoff">body' &lt;- inferBlock <span class="nottickedoff">pos</span> ctx ty body</span>
@@ -2158,7 +2158,7 @@ span.spaces    { background: white }
 <span class="lineno"> 2139 </span><span class="spaces">    </span><span class="istickedoff">Index pos ar ix -&gt; <span class="nottickedoff">do</span></span>
 <span class="lineno"> 2140 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">(ar',at) &lt;- inferExpr ar</span></span>
 <span class="lineno"> 2141 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">ix'      &lt;- checkExpr ix (tInt (TypeFromContext (Pos.getPos ix) TyCtxExpr))</span></span>
-<span class="lineno"> 2142 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">t        &lt;- getFreshTyVar pos</span></span>
+<span class="lineno"> 2142 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">t        &lt;- makeFreshTyVar pos</span></span>
 <span class="lineno"> 2143 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">let pos'ar = Pos.getPos ar'</span></span>
 <span class="lineno"> 2144 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">prov = TypeFromContext pos'ar TyCtxExpr</span></span>
 <span class="lineno"> 2145 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">unify (tArray prov t) pos'ar at</span></span>
@@ -2175,18 +2175,18 @@ span.spaces    { background: white }
 <span class="lineno"> 2156 </span><span class="spaces">                  </span><span class="istickedoff">let n' = PP.pretty n</span>
 <span class="lineno"> 2157 </span><span class="spaces">                  </span><span class="istickedoff">recordError pos $</span>
 <span class="lineno"> 2158 </span><span class="spaces">                      </span><span class="istickedoff">&quot;Record type has no field named&quot; &lt;+&gt; n'</span>
-<span class="lineno"> 2159 </span><span class="spaces">                  </span><span class="istickedoff">getErrorTyVar <span class="nottickedoff">pos</span></span>
+<span class="lineno"> 2159 </span><span class="spaces">                  </span><span class="istickedoff">makeErrorTyVar <span class="nottickedoff">pos</span></span>
 <span class="lineno"> 2160 </span><span class="spaces">            </span><span class="istickedoff">TyUnifyVar _ _ -&gt; do</span>
 <span class="lineno"> 2161 </span><span class="spaces">                </span><span class="istickedoff">let n' = PP.pretty n</span>
 <span class="lineno"> 2162 </span><span class="spaces">                </span><span class="istickedoff">recordError pos $</span>
 <span class="lineno"> 2163 </span><span class="spaces">                    </span><span class="istickedoff">&quot;Cannot infer a record type for field&quot; &lt;+&gt; n' &lt;&gt;</span>
 <span class="lineno"> 2164 </span><span class="spaces">                    </span><span class="istickedoff">&quot;; please use a type annotation&quot;</span>
-<span class="lineno"> 2165 </span><span class="spaces">                </span><span class="istickedoff">getErrorTyVar <span class="nottickedoff">pos</span></span>
+<span class="lineno"> 2165 </span><span class="spaces">                </span><span class="istickedoff">makeErrorTyVar <span class="nottickedoff">pos</span></span>
 <span class="lineno"> 2166 </span><span class="spaces">            </span><span class="istickedoff">_ -&gt; do</span>
 <span class="lineno"> 2167 </span><span class="spaces">                </span><span class="istickedoff">let t1' = prettyType t1</span>
 <span class="lineno"> 2168 </span><span class="spaces">                </span><span class="istickedoff">recordError pos $</span>
 <span class="lineno"> 2169 </span><span class="spaces">                    </span><span class="istickedoff">&quot;Record lookup on non-record value of type&quot; &lt;+&gt; t1'</span>
-<span class="lineno"> 2170 </span><span class="spaces">                </span><span class="istickedoff">getErrorTyVar <span class="nottickedoff">pos</span></span>
+<span class="lineno"> 2170 </span><span class="spaces">                </span><span class="istickedoff">makeErrorTyVar <span class="nottickedoff">pos</span></span>
 <span class="lineno"> 2171 </span><span class="spaces">        </span><span class="istickedoff">return (<span class="nottickedoff">Lookup pos e1 n</span>, elTy)</span>
 <span class="lineno"> 2172 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno"> 2173 </span><span class="spaces">    </span><span class="istickedoff">TLookup pos e i -&gt; do</span>
@@ -2201,18 +2201,18 @@ span.spaces    { background: white }
 <span class="lineno"> 2182 </span><span class="spaces">                      </span><span class="istickedoff">n' = PP.viaShow $ length tys</span>
 <span class="lineno"> 2183 </span><span class="spaces">                  </span><span class="istickedoff">recordError pos $</span>
 <span class="lineno"> 2184 </span><span class="spaces">                      </span><span class="istickedoff">&quot;Tuple index&quot; &lt;+&gt; i' &lt;+&gt; &quot;out of bounds; limit is&quot; &lt;+&gt; n'</span>
-<span class="lineno"> 2185 </span><span class="spaces">                  </span><span class="istickedoff">getErrorTyVar <span class="nottickedoff">pos</span></span>
+<span class="lineno"> 2185 </span><span class="spaces">                  </span><span class="istickedoff">makeErrorTyVar <span class="nottickedoff">pos</span></span>
 <span class="lineno"> 2186 </span><span class="spaces">            </span><span class="istickedoff">TyUnifyVar _ _ -&gt; do</span>
 <span class="lineno"> 2187 </span><span class="spaces">                </span><span class="istickedoff">let i' = PP.viaShow i</span>
 <span class="lineno"> 2188 </span><span class="spaces">                </span><span class="istickedoff">recordError pos $</span>
 <span class="lineno"> 2189 </span><span class="spaces">                    </span><span class="istickedoff">&quot;Cannot infer tuple arity for lookup of element&quot; &lt;+&gt; i' &lt;&gt;</span>
 <span class="lineno"> 2190 </span><span class="spaces">                    </span><span class="istickedoff">&quot;; please use a type annotation&quot;</span>
-<span class="lineno"> 2191 </span><span class="spaces">                </span><span class="istickedoff">getErrorTyVar <span class="nottickedoff">pos</span></span>
+<span class="lineno"> 2191 </span><span class="spaces">                </span><span class="istickedoff">makeErrorTyVar <span class="nottickedoff">pos</span></span>
 <span class="lineno"> 2192 </span><span class="spaces">            </span><span class="istickedoff">_ -&gt; do</span>
 <span class="lineno"> 2193 </span><span class="spaces">                </span><span class="istickedoff">let t1' = prettyType t1</span>
 <span class="lineno"> 2194 </span><span class="spaces">                </span><span class="istickedoff">recordError pos $ &quot;Tuple lookup on non-tuple value of type&quot; &lt;+&gt;</span>
 <span class="lineno"> 2195 </span><span class="spaces">                                  </span><span class="istickedoff">t1'</span>
-<span class="lineno"> 2196 </span><span class="spaces">                </span><span class="istickedoff">getErrorTyVar <span class="nottickedoff">pos</span></span>
+<span class="lineno"> 2196 </span><span class="spaces">                </span><span class="istickedoff">makeErrorTyVar <span class="nottickedoff">pos</span></span>
 <span class="lineno"> 2197 </span><span class="spaces">        </span><span class="istickedoff">return (<span class="nottickedoff">TLookup pos e1 i</span>, elTy)</span>
 <span class="lineno"> 2198 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno"> 2199 </span><span class="spaces">    </span><span class="istickedoff">Var pos x -&gt; do</span>
@@ -2477,7 +2477,7 @@ span.spaces    { background: white }
 <span class="lineno"> 2458 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno"> 2459 </span><span class="spaces">                  </span><span class="istickedoff">let (_args, argtys) = unzip arginfo</span>
 <span class="lineno"> 2460 </span><span class="spaces">                      </span><span class="istickedoff">namedArgtys = Map.map (\(_namepos, _arg, argty) -&gt; argty) namedArginfo</span>
-<span class="lineno"> 2461 </span><span class="spaces">                  </span><span class="istickedoff">ret &lt;- getFreshTyVar pos</span>
+<span class="lineno"> 2461 </span><span class="spaces">                  </span><span class="istickedoff">ret &lt;- makeFreshTyVar pos</span>
 <span class="lineno"> 2462 </span><span class="spaces">                  </span><span class="istickedoff">let prov = TypeFromElement argspos TyCtxArgList</span>
 <span class="lineno"> 2463 </span><span class="spaces">                      </span><span class="istickedoff">ty' = TyFunc prov <span class="nottickedoff">noNames</span> argtys namedArgtys ret</span>
 <span class="lineno"> 2464 </span><span class="spaces"></span><span class="istickedoff"></span>
@@ -2608,7 +2608,7 @@ span.spaces    { background: white }
 <span class="lineno"> 2589 </span><span class="spaces">                  </span><span class="istickedoff">when (Pos.differentLines trailing leading) $</span>
 <span class="lineno"> 2590 </span><span class="spaces">                      </span><span class="istickedoff">recordComment argpos &quot;Did you forget a semicolon?&quot;</span>
 <span class="lineno"> 2591 </span><span class="spaces">                  </span><span class="istickedoff">-- Return a fresh tyvar as an error placeholder.</span>
-<span class="lineno"> 2592 </span><span class="spaces">                  </span><span class="istickedoff">getErrorTyVar <span class="nottickedoff">pos</span></span>
+<span class="lineno"> 2592 </span><span class="spaces">                  </span><span class="istickedoff">makeErrorTyVar <span class="nottickedoff">pos</span></span>
 <span class="lineno"> 2593 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno"> 2594 </span><span class="spaces">        </span><span class="istickedoff">(f', ty'f) &lt;- inferExpr f</span>
 <span class="lineno"> 2595 </span><span class="spaces">        </span><span class="istickedoff">ty'f' &lt;- expandFully <span class="nottickedoff">(Pos.getPos f)</span> ty'f</span>
@@ -2696,7 +2696,7 @@ span.spaces    { background: white }
 <span class="lineno"> 2677 </span>inferPattern :: Rebindable -&gt; Pattern -&gt; TI (Type, Pattern)
 <span class="lineno"> 2678 </span><span class="decl"><span class="istickedoff">inferPattern rebindable pat = do</span>
 <span class="lineno"> 2679 </span><span class="spaces">    </span><span class="istickedoff">let resolveType pos mt = case mt of</span>
-<span class="lineno"> 2680 </span><span class="spaces">          </span><span class="istickedoff">Nothing -&gt; getFreshTyVar pos</span>
+<span class="lineno"> 2680 </span><span class="spaces">          </span><span class="istickedoff">Nothing -&gt; makeFreshTyVar pos</span>
 <span class="lineno"> 2681 </span><span class="spaces">          </span><span class="istickedoff">Just t -&gt; checkType kindStar t</span>
 <span class="lineno"> 2682 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno"> 2683 </span><span class="spaces">    </span><span class="istickedoff">case pat of</span>
@@ -2724,7 +2724,7 @@ span.spaces    { background: white }
 <span class="lineno"> 2705 </span><span class="spaces">                            </span><span class="istickedoff">Forall [] oldt' -&gt; pure oldt'</span>
 <span class="lineno"> 2706 </span><span class="spaces">                            </span><span class="istickedoff">Forall (_ : _) _ -&gt; <span class="nottickedoff">do</span></span>
 <span class="lineno"> 2707 </span><span class="spaces">                                </span><span class="istickedoff"><span class="nottickedoff">croak &quot;Polymorphic objects cannot be rebound&quot;</span></span>
-<span class="lineno"> 2708 </span><span class="spaces">                                </span><span class="istickedoff"><span class="nottickedoff">getErrorTyVar xpos</span></span>
+<span class="lineno"> 2708 </span><span class="spaces">                                </span><span class="istickedoff"><span class="nottickedoff">makeErrorTyVar xpos</span></span>
 <span class="lineno"> 2709 </span><span class="spaces">                        </span><span class="istickedoff">when (prevrb == ReadOnlyVar) $</span>
 <span class="lineno"> 2710 </span><span class="spaces">                            </span><span class="istickedoff">croak &quot;Previous binding was not tagged 'rebindable'&quot;</span>
 <span class="lineno"> 2711 </span><span class="spaces">                        </span><span class="istickedoff">unify oldt <span class="nottickedoff">prevpos</span> t</span>
@@ -2965,7 +2965,7 @@ span.spaces    { background: white }
 <span class="lineno"> 2946 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">-- syntax. FUTURE: consider relaxing the requirement.</span></span>
 <span class="lineno"> 2947 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">let sprov = TypeFromElement spos TyCtxStmt</span></span>
 <span class="lineno"> 2948 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">let tm = TyCon sprov TopLevel</span></span>
-<span class="lineno"> 2949 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">tx &lt;- getFreshTyVar spos</span></span>
+<span class="lineno"> 2949 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">tx &lt;- makeFreshTyVar spos</span></span>
 <span class="lineno"> 2950 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">unify (tApply blockprov ctx tx) spos (tApply sprov tm tx)</span></span>
 <span class="lineno"> 2951 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">return s</span></span>
 <span class="lineno"> 2952 </span><span class="spaces">        </span><span class="istickedoff">StmtTypedef allpos apos a ty -&gt; do</span>
@@ -3349,7 +3349,7 @@ span.spaces    { background: white }
 <span class="lineno"> 3330 </span><span class="spaces">    </span><span class="istickedoff">-- error message.</span>
 <span class="lineno"> 3331 </span><span class="spaces">    </span><span class="istickedoff">result &lt;- runExceptT (visit kindExpected0 ty0)</span>
 <span class="lineno"> 3332 </span><span class="spaces">    </span><span class="istickedoff">case result of</span>
-<span class="lineno"> 3333 </span><span class="spaces">        </span><span class="istickedoff">Left failpos -&gt; getErrorTyVar <span class="nottickedoff">failpos</span></span>
+<span class="lineno"> 3333 </span><span class="spaces">        </span><span class="istickedoff">Left failpos -&gt; makeErrorTyVar <span class="nottickedoff">failpos</span></span>
 <span class="lineno"> 3334 </span><span class="spaces">        </span><span class="istickedoff">Right ty -&gt; pure ty</span>
 <span class="lineno"> 3335 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno"> 3336 </span><span class="spaces">  </span><span class="istickedoff">where</span>
@@ -3719,7 +3719,7 @@ span.spaces    { background: white }
 <span class="lineno"> 3700 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">let name' = PP.pretty name</span></span>
 <span class="lineno"> 3701 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">recordError pos $ &quot;Expansion of typedef&quot; &lt;+&gt; name' &lt;+&gt;</span></span>
 <span class="lineno"> 3702 </span><span class="spaces">                                      </span><span class="istickedoff"><span class="nottickedoff">&quot; may not be polymorphic&quot;</span></span>
-<span class="lineno"> 3703 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">getErrorTyVar pos</span></span>
+<span class="lineno"> 3703 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">makeErrorTyVar pos</span></span>
 <span class="lineno"> 3704 </span><span class="spaces">          </span><span class="istickedoff">ty' &lt;- checkType kindStar ty</span>
 <span class="lineno"> 3705 </span><span class="spaces">          </span><span class="istickedoff">tyenv &lt;- getTyEnv</span>
 <span class="lineno"> 3706 </span><span class="spaces">          </span><span class="istickedoff">case ScopedMap.lookup name tyenv of</span>
@@ -3730,7 +3730,7 @@ span.spaces    { background: white }
 <span class="lineno"> 3711 </span><span class="spaces">                  </span><span class="istickedoff"><span class="nottickedoff">let pos = Pos.getPos ty</span></span>
 <span class="lineno"> 3712 </span><span class="spaces">                  </span><span class="istickedoff"><span class="nottickedoff">let name' = PP.pretty name</span></span>
 <span class="lineno"> 3713 </span><span class="spaces">                  </span><span class="istickedoff"><span class="nottickedoff">recordError pos $ &quot;Redefinition of type&quot; &lt;+&gt; name'</span></span>
-<span class="lineno"> 3714 </span><span class="spaces">                  </span><span class="istickedoff"><span class="nottickedoff">getErrorTyVar pos</span></span>
+<span class="lineno"> 3714 </span><span class="spaces">                  </span><span class="istickedoff"><span class="nottickedoff">makeErrorTyVar pos</span></span>
 <span class="lineno"> 3715 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno"> 3716 </span><span class="spaces">    </span><span class="istickedoff">let avail = Set.fromList $ case contextLC of</span>
 <span class="lineno"> 3717 </span><span class="spaces">            </span><span class="istickedoff">Current -&gt; <span class="nottickedoff">[Current]</span></span>
