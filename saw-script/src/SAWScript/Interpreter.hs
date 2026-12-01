@@ -559,6 +559,11 @@ processTypeCheck (msgs, output) =
 
 -- | This is a type for context that we have to pass around while
 --   executing because we can't keep it in TopLevelRO or TopLevelRW.
+--
+--   (That is in turn because those types live in Value.hs, and for
+--   now at least it is firmly upstream of the typechecker state
+--   that's embedded in the hook types.)
+--
 --   I've made it its own type so that it's only one implicit arg in all
 --   the places that need it.
 --
@@ -8623,8 +8628,14 @@ rawprimitives =
   ]
 
   where
-    prim :: Text -> Text -> (SS.Type -> Text -> Options -> BuiltinContext -> Value) -> PrimitiveLifecycle -> [Text]
-         -> TCIncremental -> ((SS.Name, Primitive), TCIncremental)
+    -- Note that RawPrimitive is a state transformer on TCIncremental,
+    -- and the full raw builtins table is a list of them. This is why
+    -- there's an "extra" argument `tcenv` here.
+    prim :: Text -> Text ->
+        (SS.Type -> Text -> Options -> BuiltinContext -> Value) ->
+        PrimitiveLifecycle ->
+        [Text] ->
+        RawPrimitive
     prim name ty fn lc doc tcenv = ((name, entry), tcenv')
       where
         entry = Primitive {
