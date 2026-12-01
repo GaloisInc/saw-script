@@ -326,9 +326,9 @@ span.spaces    { background: white }
 <span class="lineno">  307 </span><span class="spaces">        </span><span class="istickedoff">unshadowed &lt;- not &lt;$&gt; isShadowed ctx x</span>
 <span class="lineno">  308 </span><span class="spaces">        </span><span class="istickedoff">pure $ case x of</span>
 <span class="lineno">  309 </span><span class="spaces">            </span><span class="istickedoff">&quot;subshell&quot; | <span class="tickonlytrue">unshadowed</span> -&gt;</span>
-<span class="lineno">  310 </span><span class="spaces">                </span><span class="istickedoff">(IsSubshell, Subshell pos <span class="nottickedoff">emptyAnnotations</span>)</span>
+<span class="lineno">  310 </span><span class="spaces">                </span><span class="istickedoff">(IsSubshell, Subshell pos emptyAnnotations)</span>
 <span class="lineno">  311 </span><span class="spaces">            </span><span class="istickedoff">&quot;proof_subshell&quot; | <span class="tickonlytrue">unshadowed</span> -&gt;</span>
-<span class="lineno">  312 </span><span class="spaces">                </span><span class="istickedoff">(IsSubshell, ProofSubshell pos <span class="nottickedoff">emptyAnnotations</span>)</span>
+<span class="lineno">  312 </span><span class="spaces">                </span><span class="istickedoff">(IsSubshell, ProofSubshell pos emptyAnnotations)</span>
 <span class="lineno">  313 </span><span class="spaces">            </span><span class="istickedoff">_ -&gt;</span>
 <span class="lineno">  314 </span><span class="spaces">                </span><span class="istickedoff">(NotSubshell, Var pos x)</span>
 <span class="lineno">  315 </span><span class="spaces">    </span><span class="istickedoff">Subshell{} -&gt;</span>

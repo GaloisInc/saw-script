@@ -158,19 +158,19 @@ span.spaces    { background: white }
 <span class="lineno">  139 </span>
 <span class="lineno">  140 </span>-- | An empty annotations bundle.
 <span class="lineno">  141 </span>emptyAnnotations :: Annotations
-<span class="lineno">  142 </span><span class="decl"><span class="nottickedoff">emptyAnnotations = Annotations TypedStore.empty</span></span>
+<span class="lineno">  142 </span><span class="decl"><span class="istickedoff">emptyAnnotations = Annotations TypedStore.empty</span></span>
 <span class="lineno">  143 </span>
 <span class="lineno">  144 </span>-- | Fetch an annotation of type `a`, if one exists.
 <span class="lineno">  145 </span>getAnnotation :: IsAnnotation a =&gt; Annotations -&gt; Maybe a
-<span class="lineno">  146 </span><span class="decl"><span class="nottickedoff">getAnnotation (Annotations store) =</span>
-<span class="lineno">  147 </span><span class="spaces">    </span><span class="nottickedoff">case TypedStore.lookup store of</span>
-<span class="lineno">  148 </span><span class="spaces">        </span><span class="nottickedoff">Nothing -&gt; Nothing</span>
-<span class="lineno">  149 </span><span class="spaces">        </span><span class="nottickedoff">Just (Annotation ann) -&gt; Just $ runIdentity ann</span></span>
+<span class="lineno">  146 </span><span class="decl"><span class="istickedoff">getAnnotation (Annotations store) =</span>
+<span class="lineno">  147 </span><span class="spaces">    </span><span class="istickedoff">case TypedStore.lookup store of</span>
+<span class="lineno">  148 </span><span class="spaces">        </span><span class="istickedoff">Nothing -&gt; <span class="nottickedoff">Nothing</span></span>
+<span class="lineno">  149 </span><span class="spaces">        </span><span class="istickedoff">Just (Annotation ann) -&gt; Just $ runIdentity ann</span></span>
 <span class="lineno">  150 </span>
 <span class="lineno">  151 </span>-- | Apply an annotation of type `a`.
 <span class="lineno">  152 </span>setAnnotation :: IsAnnotation a =&gt; a -&gt; Annotations -&gt; Annotations
-<span class="lineno">  153 </span><span class="decl"><span class="nottickedoff">setAnnotation ann (Annotations store) =</span>
-<span class="lineno">  154 </span><span class="spaces">    </span><span class="nottickedoff">Annotations $ TypedStore.insert (Annotation $ Identity ann) store</span></span>
+<span class="lineno">  153 </span><span class="decl"><span class="istickedoff">setAnnotation ann (Annotations store) =</span>
+<span class="lineno">  154 </span><span class="spaces">    </span><span class="istickedoff">Annotations $ TypedStore.insert (Annotation $ Identity ann) store</span></span>
 <span class="lineno">  155 </span>
 <span class="lineno">  156 </span>-- | Get a list of all the annotations.
 <span class="lineno">  157 </span>--
