@@ -3869,6 +3869,12 @@ rawprimitives =
     , "Note that altering any file or files SAW is executing from while"
     , "in the subshell will not change the copy SAW has loaded into"
     , "memory."
+    , ""
+    , "The use of the 'subshell' command is restricted to cases where"
+    , "the command is named, called, and monad-bound in the same place."
+    , "(This excludes the last position of a do-block, which is monad-"
+    , "bound in its parent context.) This is to allow typechecking in"
+    , "interactive subshells spawned when executing from files."
     ]
 
     -- Caution: "proof_subshell" gets intercepted and turned into an
@@ -3902,6 +3908,9 @@ rawprimitives =
     , ""
     , "Type end-of-file (usually Ctrl-D) or ':q' into your terminal to"
     , "exit the proof subshell and resume execution."
+    , ""
+    , "Use of the 'proof_subshell' command is restricted in the same"
+    , "way as the 'subshell' command for the same reasons."
     ]
 
   , prim "dump_file_AST"       "String -> TopLevel ()"
