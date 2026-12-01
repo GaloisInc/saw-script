@@ -8,7 +8,7 @@ Stability   : provisional
 -}
 
 module SAWScript.Loader (
-    readSchemaPure,
+    readBuiltinPure,
     readTypedefPure,
     readSchemaPattern,
     readExpression,
@@ -318,7 +318,7 @@ resolveIncludes depth seen incpath opts ppopts process tree =
 -- Note: there is no way to reach @include@ statements from type
 -- schemas, so no need to process includes in what we read.
 --
-readSchemaPure ::
+readBuiltinPure ::
     -- | Name of the builtin whose type signature we're reading
     Text ->
     -- | Lifecycle state of the builtin
@@ -328,15 +328,15 @@ readSchemaPure ::
     -- | Text to read from
     Text ->
     -- | Result (a type scheme)
-    Schema
-readSchemaPure name lc tcenv str =
+    (Schema, Ty.TCIncremental)
+readBuiltinPure name lc tcenv str =
     -- This is for use during initialization, so we can use the default ppopts
     let ppopts = PPS.defaultOpts in
     let fakeFileName = Text.unpack $ "<definition of " <> name <> ">"
         whoAmI = "readSchemaPure on " <> name
     in
     let schema = readAnyPure ppopts fakeFileName str "end-of-input" parseSchema whoAmI in
-    panicOnTyMsgs (Text.pack fakeFileName) $ Ty.checkSchema ppopts lc tcenv schema name
+    panicOnTyMsgs (Text.pack fakeFileName) $ Ty.checkBuiltin ppopts lc tcenv name schema
 
 -- | Read a typedef from a pair of strings. The name is separate; the
 --   expansion is a type schema that must be monomorphic. This is used

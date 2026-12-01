@@ -22,10 +22,9 @@ module SAWScript.Typechecker
     , checkDecl
     , checkStmt
     , typesMatch
-    , checkSchema
+    , checkBuiltin
     , checkTypedef
     , addAbstractType
-    , addBuiltin
     , checkSchemaPattern
     ) where
 
@@ -35,7 +34,7 @@ import Control.Monad.Reader (MonadReader(..), ReaderT(..), asks)
 import Control.Monad.State (MonadState(..), StateT, gets, modify, runState)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Identity (Identity)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Text as Text
 import Data.Text (Text)
 import Data.List (genericLength)
@@ -756,13 +755,6 @@ runTI ppopts avail incr m =
         msgs = reverse $ tiMessages rw'
     in
     (msgs, (result, incr'))
-
--- | Variant that doesn't return the updated `TCIncremental`.
-runTI' :: PPS.Opts -> Set PrimitiveLifecycle -> TCIncremental -> TI a ->
-          PartResult a
-runTI' ppopts avail incr m =
-    let (msgs, (result, _incr')) = runTI ppopts avail incr m in
-    (msgs, result)
 
 -- | Run a speculative sub-action in the `TI` monad. Throw away
 --   whatever it does, and return `True` if it succeeds (does
@@ -1989,15 +1981,15 @@ inferField (n,e) = do
     return ((n, e'), (n, t))
 
 -- | Add x with type ty to the environment.
-addVar :: Name -> Pos -> Rebindable -> Schema -> TI ()
-addVar x pos rb ty = do
+addVar :: Name -> Pos -> PrimitiveLifecycle -> Rebindable -> Schema -> TI ()
+addVar x pos lc rb ty = do
     env <- getVarEnv
-    let env' = ScopedMap.insert x (pos, Current, rb, ty) env
+    let env' = ScopedMap.insert x (pos, lc, rb, ty) env
     putVarEnv env'
 
 -- | Add xs with type tys to the environment.
 addVars :: Rebindable -> [(Name, Pos, Schema)] -> TI ()
-addVars rb bindings = mapM_ (\(x, pos, ty) -> addVar x pos rb ty) bindings
+addVars rb bindings = mapM_ (\(x, pos, ty) -> addVar x pos Current rb ty) bindings
 
 -- | Add all the vars in a pattern to the environment.
 --
@@ -3607,12 +3599,13 @@ typesMatch ppopts avail incr name schema'found schema'expected =
   -- return match success/failure
   b
 
--- | Check a schema (type) as used when constructing the builtins
---   table. (This is an external interface.)
+-- | Check a builtin declaration from the builtins table. This checks
+--   its type scheme and adds it to the typing environment. (This is
+--   an external interface.)
 --
---   The first argument is the lifecycle context the type is being used
---   in. More on that below. The second is the typedef environment to
---   use. The third argument is the schema to check.
+--   The second argument is the lifecycle context the type is being
+--   used in. More on that below. The third is the typedef environment
+--   to use. The fourth argument is the type scheme for the builtin.
 --
 --   All types found should be of kind @*@.
 --
@@ -3637,20 +3630,23 @@ typesMatch ppopts avail incr name schema'found schema'expected =
 --   deprecated types; experimental objects can see experimental types;
 --   everything can see current types.
 --
-checkSchema ::
+--   Note: the type has already been through `checkSchema`.
+--   FUTURE: consolidate.
+--
+checkBuiltin ::
       -- | Printing options
       PPS.Opts ->
       -- | Lifecycle we're declaring in
       PrimitiveLifecycle ->
       -- | Typing environment
       TCIncremental ->
-      -- | Type scheme to check
-      Schema ->
-      -- | Name of the object whose type it is
+      -- | Name of the builtin we're declaring
       Text ->
+      -- | Its type
+      Schema ->
       -- | (Theoretically) updated checked result
-      PartResult Schema
-checkSchema ppopts contextLC incr schema fnName = do
+      FullResult Schema
+checkBuiltin ppopts lc incr fnName schema = do
     let check = do
           let Forall tyvars ty = schema
           -- Generate unification vars for all the forall-bindings
@@ -3670,14 +3666,29 @@ checkSchema ppopts contextLC incr schema fnName = do
           -- @CrucibleSetup@. However, this is technically wrong.
           --
           _ <- checkType kindStar ty'
-          return schema
 
-    let avail = Set.fromList $ case contextLC of
+          -- This is the position we use for the declaration position of
+          -- builtins. FUTURE: use something that prints a little more
+          -- nicely. (Users will see it if they e.g. rebind a builtin's
+          -- name, which generates a shadowing warning.)
+          let pos = Pos.PosInternal "<<builtin>>"
+
+          varenv <- getVarEnv
+          when (isJust $ ScopedMap.lookup fnName varenv) $
+              recordError pos $ "Redefinition of symbol" <+> PP.pretty fnName <+>
+                                "in builtin table!"
+
+          addVar fnName pos lc ReadOnlyVar schema
+          pure schema
+
+    -- The set of lifecycle states we can refer to is a function of the
+    -- lifecycle state we're declaring in.
+    let avail = Set.fromList $ case lc of
           Current -> [Current]
           WarnDeprecated -> [Current, WarnDeprecated]
           HideDeprecated -> [Current, WarnDeprecated, HideDeprecated, Experimental]
           Experimental -> [Current, Experimental]
-    runTI' ppopts avail incr check
+    runTI ppopts avail incr check
 
 -- | Check a typedef as used when constructing the builtin types table.
 --   (This is an external interface.)
@@ -3733,23 +3744,6 @@ addAbstractType name lc kind incr =
         Just _ ->
             panic "addAbstractType" [
                 "Type " <> name <> " already exists!"
-            ]
-
--- | Add a value (for a builtin) to the environment, as used when
---   constructing the builtins table. (This is an external interface.)
---
---   Note: the type has already been through `checkSchema`.
---   FUTURE: consolidate.
-addBuiltin :: Pos -> Text -> PrimitiveLifecycle -> Schema -> TCIncremental -> TCIncremental
-addBuiltin pos name lc ty incr =
-    let varenv = tciVarEnv incr in
-    case ScopedMap.lookup name varenv of
-        Nothing ->
-            let varenv' = ScopedMap.insert name (pos, lc, ReadOnlyVar, ty) varenv in
-            incr { tciVarEnv = varenv' }
-        Just _ ->
-            panic "addBuiltin" [
-                "Value " <> name <> " already exists!"
             ]
 
 -- | Check a schema (type) pattern as used by @:search@. (This is an
