@@ -3549,14 +3549,16 @@ do_write_isabelle_cryptol_modules inmods sources outdir =
 ------------------------------------------------------------
 -- Primitive tables
 
-{-
-data PrimType
-  = PrimType
-    { primTypeType :: SS.NamedType
-    , primTypeLife :: PrimitiveLifecycle
+data PrimNamedType
+  = PrimAbstractType SS.Kind
+  | PrimConcreteType Text
+
+data PrimType = PrimType {
+    ptName :: Text,
+    ptLife :: PrimitiveLifecycle,
+    ptType :: PrimNamedType
     -- FUTURE: add doc strings for these?
-    }
--}
+}
 
 data Primitive
   = Primitive
@@ -3575,8 +3577,8 @@ data Primitive
 -- no particular system to which are there and which are here; some of
 -- the ones there have no special syntax or semantics and should
 -- probably be moved here at some point.
-primTypes :: TCIncremental
-primTypes = foldl doadd initialTCIncremental
+primTypes :: [PrimType]
+primTypes =
   [ abstype "BisimTheorem" Experimental
   , abstype "CryptolModule" Current
   , abstype "FunctionProfile" Experimental
@@ -3616,33 +3618,25 @@ primTypes = foldl doadd initialTCIncremental
   , abstype "__DEPRECATED__" HideDeprecated
   ]
   where
-    -- Thread the typechecker context through as we add entries so we
-    -- can use it to check the right hand side of any typedefs. For now,
-    -- carry both a plain map and a TCIncremental; we should be able to
-    -- get rid of the plain map later.
-    doadd ::
-        TCIncremental ->
-        (TCIncremental -> TCIncremental) ->
-        TCIncremental
-    doadd tcenv constructor =
-        constructor tcenv
-
     -- abstract type of arbitrary kind
-    abstype' ::
-        SS.Kind -> Text -> PrimitiveLifecycle -> TCIncremental ->
-        TCIncremental
-    abstype' kind name lc tcenv = addAbstractType name lc kind tcenv
+    abstype' :: SS.Kind -> Text -> PrimitiveLifecycle -> PrimType
+    abstype' kind name lc = PrimType {
+        ptName = name,
+        ptLife = lc,
+        ptType = PrimAbstractType kind
+    }
 
     -- abstract type of kind *
-    abstype :: Text -> PrimitiveLifecycle -> TCIncremental ->
-               TCIncremental
-    abstype name lc tcenv = abstype' SS.kindStar name lc tcenv
+    abstype :: Text -> PrimitiveLifecycle -> PrimType
+    abstype name lc = abstype' SS.kindStar name lc
 
     -- concrete type
-    conctype ::
-        Text -> Text -> PrimitiveLifecycle -> TCIncremental ->
-        TCIncremental
-    conctype name tystr lc tcenv = Loader.readTypedefPure lc tcenv name tystr
+    conctype :: Text -> Text -> PrimitiveLifecycle -> PrimType
+    conctype name tystr lc = PrimType {
+        ptName = name,
+        ptLife = lc,
+        ptType = PrimConcreteType tystr
+    }
 
 --
 -- Note: the help/doc strings for the primitives should be
@@ -8783,15 +8777,31 @@ primValueEnv opts bic tcenv = (varenv, tcenv')
 
 primEnviron :: (?rcx :: RunCtx) => Options -> BuiltinContext -> CEnv.CryptolEnv -> (Environ, TCIncremental)
 primEnviron opts bic cenv =
+    -- Thread the typechecker context through to add the builtin types.
+    let tcenv0 =
+          let insert tcenv pt =
+                let name = ptName pt
+                    lc = ptLife pt
+                    abstract kind = addAbstractType name lc kind tcenv
+                    concrete tystr = Loader.readTypedefPure lc tcenv name tystr
+                in
+                case ptType pt of
+                    PrimAbstractType kind -> abstract kind
+                    PrimConcreteType tystr -> concrete tystr
+          in
+          foldl insert initialTCIncremental primTypes
+    in
+
+    -- Also thread it through while building the value environment.
+    let (varenv1, tcenv1) = primValueEnv opts bic tcenv0 in
 
     -- Do a scope push so the builtins live by themselves in their own
     -- scope layer. This has the result of separating them from the
     -- user's variables in the :env output (which is now grouped by
     -- scope) and, because the builtin layer is readonly, might be
     -- marginally more efficient as the user's globals are added.
-
-    let tcenv = primTypes
-        (varenv0, tcenv') = primValueEnv opts bic tcenv
-        varenv = ScopedMap.push $ ScopedMap.seed varenv0
+    let varenv2 = ScopedMap.push $ ScopedMap.seed varenv1
+        tcenv2 = Ty.freezeBuiltins tcenv1
     in
-    (Environ varenv cenv, Ty.freezeBuiltins tcenv')
+
+    (Environ varenv2 cenv, tcenv2)
