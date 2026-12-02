@@ -23,12 +23,11 @@ import qualified Data.Map as Map
 import Data.Set (Set)
 import qualified Data.Set as Set
 
-import qualified SAWSupport.ScopedMap as ScopedMap
 import qualified SAWSupport.Pretty as PPS
 import SAWCentral.AST
 import SAWCentral.ASTUtil (namedTyVars)
-import SAWCentral.Value (TyEnv)
 import SAWScript.Panic (panic)
+import qualified SAWScript.Typechecker as Ty
 
 --
 -- Type matching for :search.
@@ -699,10 +698,10 @@ matchFragList ctx cand0 tgtType patTypes =
 -- different match semantics from forall-bound type variables. See
 -- notes at the top of the file.
 --
-compileSearchPattern :: TyEnv -> SchemaPattern -> SearchPattern
-compileSearchPattern tyEnv (SchemaPattern forallList tys) =
+compileSearchPattern :: Ty.TCIncremental -> SchemaPattern -> SearchPattern
+compileSearchPattern tcenv (SchemaPattern forallList tys) =
   let foralls = Set.fromList $ map (\(_pos, name) -> name) forallList
-      boundVars = ScopedMap.allKeysSet tyEnv
+      boundVars = Ty.getBoundTypenames tcenv
       -- treat '_' as a bound var to avoid assorted confusion
       boundVars' = Set.insert "_" boundVars
       oneType ty freeVarsSoFar =

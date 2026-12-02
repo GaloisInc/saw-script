@@ -131,7 +131,7 @@ helpCmd cmd
        -- Note: there's no rebindable builtins and thus no way to
        -- attach help text to anything rebindable, so we can ignore
        -- the rebindables.
-       let Environ varenv _tyenv _cryenvs = rwEnviron rw
+       let Environ varenv _cryenvs = rwEnviron rw
        case ScopedMap.lookup cmd varenv of
          Just (_pos, _lc, _v, Just doc) ->
            liftIO $ mapM_ TextIO.putStrLn doc
@@ -184,9 +184,9 @@ searchCmd str
          Loader.readSchemaPattern opts replFileName tcenv avail str
 
      let primsAvail = rwPrimsAvail rw
-     let (varenv, tyenv) = Ty.browse tcenv
+     let (varenv, _tyenv) = Ty.browse tcenv
 
-     let search = compileSearchPattern tyenv pat
+     let search = compileSearchPattern tcenv pat
          check (_pos, lc, _rb, ty) =
              if matchSearchPattern search ty then
                  Just (lc, ty)

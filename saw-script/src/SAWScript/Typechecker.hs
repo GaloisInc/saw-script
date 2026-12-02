@@ -28,6 +28,7 @@ module SAWScript.Typechecker
     , checkSchemaPattern
     , freezeBuiltins
     , browse
+    , getBoundTypenames
     , lookupValue
     ) where
 
@@ -3704,7 +3705,7 @@ checkBuiltin ppopts lc incr fnName schema = do
 --
 -- XXX: this should share more logic with other things. More cleanup/reorg needed
 --
-checkTypedef :: PPS.Opts -> PrimitiveLifecycle -> TCIncremental -> Text -> Schema -> FullResult Type
+checkTypedef :: PPS.Opts -> PrimitiveLifecycle -> TCIncremental -> Text -> Schema -> FullResult ()
 checkTypedef ppopts contextLC incr name schema = do
     let check = do
           ty <- case schema of
@@ -3720,12 +3721,11 @@ checkTypedef ppopts contextLC incr name schema = do
           case ScopedMap.lookup name tyenv of
               Nothing -> do
                   addTypedef name ty'
-                  return ty'
+                  pure ()
               Just (_lc, _expansion) -> do
                   let pos = Pos.getPos ty
                   let name' = PP.pretty name
                   recordError pos $ "Redefinition of type" <+> name'
-                  makeErrorTyVar pos
 
     let avail = Set.fromList $ case contextLC of
             Current -> [Current]
@@ -3822,6 +3822,10 @@ browse ::
     (VarEnv, TyEnv)
 browse incr =
     (tciVarEnv incr, tciTyEnv incr)
+
+-- | Get all the type names (both typedefs and abstract types) in scope.
+getBoundTypenames :: TCIncremental -> Set Text
+getBoundTypenames incr = ScopedMap.allKeysSet $ tciTyEnv incr
 
 -- | Look up a (variable) name in the value typing environment.
 lookupValue ::

@@ -68,7 +68,7 @@ import SAWSupport.Position
 import qualified SAWSupport.Dump as Dump
 import SAWSupport.ConsoleSupport (Fatal(..))
 import qualified SAWSupport.ScopedMap as ScopedMap
-import SAWSupport.ScopedMap (ScopedMap)
+--import SAWSupport.ScopedMap (ScopedMap)
 import qualified SAWSupport.Pretty as PPS
 
 import SAWCore.FiniteValue (FirstOrderValue(..))
@@ -861,7 +861,7 @@ applyValues pos funinfo fun args =
 lookupVar :: SS.Name -> TopLevel Value
 lookupVar x = do
     avail <- gets rwPrimsAvail
-    Environ varenv _tyenv _cryenv <- gets rwEnviron
+    Environ varenv _cryenv <- gets rwEnviron
     rbenv <- gets rwRebindables
     let info = case ScopedMap.lookup x varenv of
             Nothing ->
@@ -1252,8 +1252,9 @@ interpretDoStmt stmt =
               "Leftover unresolved include statement",
               "Position: " <> Text.pack (show pos)
           ]
-      SS.StmtTypedef _ _ name ty -> do
-          liftTopLevel $ addTypedef name ty
+      SS.StmtTypedef _ _ _name _ty ->
+          -- don't need to do anything, the typechecker does it all
+          pure ()
       SS.StmtPushdir _ dir -> liftTopLevel $ pushdir dir
       SS.StmtPopdir _ -> liftTopLevel popdir
 
@@ -1486,8 +1487,9 @@ interpretTopStmt printBinds replTypingHacks tcenv stmt = do
           "Position: " <> Text.pack (show pos)
       ]
 
-    SS.StmtTypedef _ _ name ty ->
-      liftTopLevel $ addTypedef name ty
+    SS.StmtTypedef _ _ _name _ty ->
+      -- don't need to do anything, the typechecker does it all
+      pure ()
     SS.StmtPushdir _ dir -> liftTopLevel $ pushdir dir
     SS.StmtPopdir _ -> liftTopLevel popdir
 
@@ -1631,7 +1633,7 @@ interpretFile tlhook pshook tcenv0 file runMain =
 interpretMain :: (?rcx :: RunCtx) => TCIncremental -> TopLevel ()
 interpretMain tcenv = do
   avail <- gets rwPrimsAvail
-  Environ varenv _tyenv _cryenv <- gets rwEnviron
+  Environ varenv _cryenv <- gets rwEnviron
   rbenv <- gets rwRebindables
   let pos = SS.PosInternal "call-to-main"
       prov = SS.TypeFromElement pos SS.TyCtxExpr
@@ -3547,12 +3549,14 @@ do_write_isabelle_cryptol_modules inmods sources outdir =
 ------------------------------------------------------------
 -- Primitive tables
 
+{-
 data PrimType
   = PrimType
     { primTypeType :: SS.NamedType
     , primTypeLife :: PrimitiveLifecycle
     -- FUTURE: add doc strings for these?
     }
+-}
 
 data Primitive
   = Primitive
@@ -3571,8 +3575,8 @@ data Primitive
 -- no particular system to which are there and which are here; some of
 -- the ones there have no special syntax or semantics and should
 -- probably be moved here at some point.
-primTypes :: (Map SS.Name PrimType, TCIncremental)
-primTypes = foldl doadd (Map.empty, initialTCIncremental)
+primTypes :: TCIncremental
+primTypes = foldl doadd initialTCIncremental
   [ abstype "BisimTheorem" Experimental
   , abstype "CryptolModule" Current
   , abstype "FunctionProfile" Experimental
@@ -3617,41 +3621,28 @@ primTypes = foldl doadd (Map.empty, initialTCIncremental)
     -- carry both a plain map and a TCIncremental; we should be able to
     -- get rid of the plain map later.
     doadd ::
-        (Map SS.Name PrimType, TCIncremental) ->
-        (TCIncremental -> (SS.Name, PrimType, TCIncremental)) ->
-        (Map SS.Name PrimType, TCIncremental)
-    doadd (tyenv, tcenv) constructor =
-        let (name, entry, tcenv') = constructor tcenv in
-        (Map.insert name entry tyenv, tcenv')
+        TCIncremental ->
+        (TCIncremental -> TCIncremental) ->
+        TCIncremental
+    doadd tcenv constructor =
+        constructor tcenv
 
     -- abstract type of arbitrary kind
     abstype' ::
         SS.Kind -> Text -> PrimitiveLifecycle -> TCIncremental ->
-        (SS.Name, PrimType, TCIncremental)
-    abstype' kind name lc tcenv = (name, info, tcenv')
-      where
-        info = PrimType
-          { primTypeType = SS.AbstractType kind
-          , primTypeLife = lc
-          }
-        tcenv' = addAbstractType name lc kind tcenv
+        TCIncremental
+    abstype' kind name lc tcenv = addAbstractType name lc kind tcenv
 
     -- abstract type of kind *
     abstype :: Text -> PrimitiveLifecycle -> TCIncremental ->
-               (SS.Name, PrimType, TCIncremental)
+               TCIncremental
     abstype name lc tcenv = abstype' SS.kindStar name lc tcenv
 
     -- concrete type
     conctype ::
         Text -> Text -> PrimitiveLifecycle -> TCIncremental ->
-        (SS.Name, PrimType, TCIncremental)
-    conctype name tystr lc tcenv = (name, info, tcenv')
-      where
-        info = PrimType
-          { primTypeType = SS.ConcreteType ty
-          , primTypeLife = lc
-          }
-        (ty, tcenv') = Loader.readTypedefPure lc tcenv name tystr
+        TCIncremental
+    conctype name tystr lc tcenv = Loader.readTypedefPure lc tcenv name tystr
 
 --
 -- Note: the help/doc strings for the primitives should be
@@ -8737,17 +8728,6 @@ primitives tcenv0 =
     in
     foldr once (Map.empty, tcenv0) rawprimitives
 
--- FUTURE: extract here is now functionally a nop, so if things don't
--- change going forward we should consider simplifying so primTypes
--- uses the same type as the interpreter environment this function
--- seeds, instead of its own.
-primNamedTypeEnv :: (ScopedMap SS.Name (PrimitiveLifecycle, SS.NamedType), TCIncremental)
-primNamedTypeEnv =
-    let (tyenv, tcenv) = primTypes
-        extract pt = (primTypeLife pt, primTypeType pt)
-    in
-    (ScopedMap.seed $ fmap extract tyenv, tcenv)
-
 -- | Initial value environment for the interpreter.
 --
 --   Contains the lifecycle state, the type, the value, and the
@@ -8810,9 +8790,8 @@ primEnviron opts bic cenv =
     -- scope) and, because the builtin layer is readonly, might be
     -- marginally more efficient as the user's globals are added.
 
-    let (tyenv0, tcenv) = primNamedTypeEnv
-        tyenv = ScopedMap.push tyenv0
+    let tcenv = primTypes
         (varenv0, tcenv') = primValueEnv opts bic tcenv
         varenv = ScopedMap.push $ ScopedMap.seed varenv0
     in
-    (Environ varenv tyenv cenv, Ty.freezeBuiltins tcenv')
+    (Environ varenv cenv, Ty.freezeBuiltins tcenv')

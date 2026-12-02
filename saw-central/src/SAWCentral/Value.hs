@@ -45,8 +45,6 @@ module SAWCentral.Value (
     uglyValue,
     -- used by SAWCentral.Builtins, SAWScript.Interpreter
     evaluateTypedTerm,
-    -- used by SAWScript.Search, SAWScript.Typechecker
-    TyEnv, VarEnv,
     -- used by SAWCentral.Builtins, SAWScript.ValueOps, SAWScript.Interpreter,
     -- SAWScript.REPL.Command, SAWScript.REPL.Monad, SAWServer.SAWServer
     Environ(..),
@@ -144,8 +142,6 @@ module SAWCentral.Value (
     --    XXX: we're going to need to clean that up
     extendEnv,
     extendEnvMulti,
-    -- used by SAWScript.Interpreter
-    addTypedef,
     -- used by various places in SAWCentral.Crucible, SAWCentral.Builtins
     --    XXX: it wraps TopLevel rather than being part of it; is that necessary?
     CrucibleSetup,
@@ -243,7 +239,6 @@ import SAWCentral.Trace (Trace)
 import qualified SAWCentral.Trace as Trace
 
 import qualified SAWCentral.AST as SS
-import qualified SAWCentral.ASTUtil as SS (substituteTyVars)
 import SAWCentral.BisimulationTheorem (BisimTheorem)
 import qualified SAWCentral.Exceptions as SS
 import qualified SAWCentral.Position as SS
@@ -965,13 +960,6 @@ evaluateTypedTerm sc (TypedTerm tp _) = do
 type VarEnv = ScopedMap SS.Name (SS.Pos, SS.PrimitiveLifecycle,
                                  Value, Maybe [Text])
 
--- | The type environment: a map from type names to:
---      - the lifecycle setting (experimental/current/deprecated/etc)
---      - the expansion, which might be another type (this is how
---        typedefs/type aliases appear) or "abstract" (this is how
---        builtin types that aren't special cases in the AST appear)
-type TyEnv = ScopedMap SS.Name (SS.PrimitiveLifecycle, SS.NamedType)
-
 -- | Type for the ordinary interpreter environment.
 --
 --   There's one environment that maps variable names to values, and
@@ -984,7 +972,6 @@ type TyEnv = ScopedMap SS.Name (SS.PrimitiveLifecycle, SS.NamedType)
 --   always retrieve the most recent version.
 data Environ = Environ {
     eVarEnv :: VarEnv,
-    eTyEnv :: TyEnv,
     eCryptolEnv :: CEnv.CryptolEnv
 }
 
@@ -998,29 +985,27 @@ type RebindableEnv = Map SS.Name (SS.Pos, Value)
 -- | Enter a scope.
 pushScope :: TopLevel ()
 pushScope = do
-    Environ varenv tyenv cenv <- gets rwEnviron
+    Environ varenv cenv <- gets rwEnviron
     let varenv' = ScopedMap.push varenv
-        tyenv' = ScopedMap.push tyenv
         cenv' = CEnv.pushScope cenv
     modifyTopLevelRW $ \rw -> rw
-      { rwEnviron = Environ varenv' tyenv' cenv' }
+      { rwEnviron = Environ varenv' cenv' }
 
 -- | Leave a scope. This will panic if you try to leave the last scope;
 --   pushes and pops should be matched.
 popScope  :: TopLevel ()
 popScope = do
-    Environ varenv tyenv cenv <- gets rwEnviron
+    Environ varenv cenv <- gets rwEnviron
     let varenv' = ScopedMap.pop varenv
-        tyenv' = ScopedMap.pop tyenv
         cenv' = CEnv.popScope cenv
     modifyTopLevelRW $ \rw -> rw
-      { rwEnviron = Environ varenv' tyenv' cenv' }
+      { rwEnviron = Environ varenv' cenv' }
 
 
 -- | Get the current Cryptol environment.
 getCryptolEnv :: TopLevel CEnv.CryptolEnv
 getCryptolEnv = do
-    Environ _varenv _tyenv cenv <- gets rwEnviron
+    Environ _varenv cenv <- gets rwEnviron
     return cenv
 
 -- | Update the current Cryptol environment.
@@ -1029,9 +1014,9 @@ getCryptolEnv = do
 --   value applied has not become stale.
 setCryptolEnv :: CEnv.CryptolEnv -> TopLevel ()
 setCryptolEnv ce = do
-    Environ varenv tyenv _ <- gets rwEnviron
+    Environ varenv _ <- gets rwEnviron
     modify $ \rw -> rw
-      { rwEnviron = Environ varenv tyenv ce
+      { rwEnviron = Environ varenv ce
       }
 
 -- | Get the current Cryptol environment from a TopLevelRW.
@@ -1043,7 +1028,7 @@ setCryptolEnv ce = do
 --   all.
 rwGetCryptolEnv :: TopLevelRW -> CEnv.CryptolEnv
 rwGetCryptolEnv rw =
-    let Environ _varenv _tyenv cenv = rwEnviron rw
+    let Environ _varenv cenv = rwEnviron rw
     in cenv
 
 -- | Update the current Cryptol environment in a TopLevelRW.
@@ -1059,8 +1044,8 @@ rwGetCryptolEnv rw =
 --   all.
 rwSetCryptolEnv :: CEnv.CryptolEnv -> TopLevelRW -> TopLevelRW
 rwSetCryptolEnv ce rw =
-    let Environ varenv tyenv _ = rwEnviron rw
-    in rw { rwEnviron = Environ varenv tyenv ce }
+    let Environ varenv _ = rwEnviron rw
+    in rw { rwEnviron = Environ varenv ce }
 
 -- | Modify the current Cryptol environment in a TopLevelRW.
 --
@@ -1071,8 +1056,8 @@ rwSetCryptolEnv ce rw =
 --   all.
 rwModifyCryptolEnv :: (CEnv.CryptolEnv -> CEnv.CryptolEnv) -> TopLevelRW -> TopLevelRW
 rwModifyCryptolEnv f rw =
-    let Environ varenv tyenv cenv = rwEnviron rw
-    in rw { rwEnviron = Environ varenv tyenv (f cenv) }
+    let Environ varenv cenv = rwEnviron rw
+    in rw { rwEnviron = Environ varenv (f cenv) }
 
 
 -- | TopLevel Read-Only Environment.
@@ -1462,7 +1447,7 @@ extendEnv pos name rb doc v = do
          modname = T.packModName [name]
 
      -- Update the SAWScript environment.
-     Environ varenv tyenv ce <- gets rwEnviron
+     Environ varenv ce <- gets rwEnviron
      rbenv <- gets rwRebindables
      let (varenv', rbenv') = case rb of
            SS.ReadOnlyVar ->
@@ -1502,7 +1487,7 @@ extendEnv pos name rb doc v = do
 
      -- Drop the new bits into place.
      modify (\rw -> rw {
-         rwEnviron = Environ varenv' tyenv ce',
+         rwEnviron = Environ varenv' ce',
          rwRebindables = rbenv'
      })
 
@@ -1510,7 +1495,7 @@ extendEnvMulti :: [(SS.Pos, SS.Name, SS.Rebindable, Maybe [Text], Environ -> Val
 extendEnvMulti bindings = do
 
      -- Update the SAWScript environment.
-     Environ varenv tyenv cryenv <- gets rwEnviron
+     Environ varenv cryenv <- gets rwEnviron
 
      -- Insert all the bindings at once, and feed the final resulting
      -- interpreter environment into each value. This circular
@@ -1549,20 +1534,10 @@ extendEnvMulti bindings = do
              in
              ScopedMap.insert name (pos, SS.Current, v'', doc) tmpenv
          varenv' = foldr insert varenv bindings
-         environ' = Environ varenv' tyenv cryenv
+         environ' = Environ varenv' cryenv
 
      -- Drop the new bits into place.
      modify (\rw -> rw { rwEnviron = environ' })
-
--- Note that the expansion type should have already been through the
--- typechecker, so it's ok to panic if it turns out to be broken.
-addTypedef :: SS.Name -> SS.Type -> TopLevel ()
-addTypedef name ty = do
-    avail <- gets rwPrimsAvail
-    Environ varenv tyenv cryenv <- gets rwEnviron
-    let ty' = SS.substituteTyVars avail tyenv ty
-        tyenv' = ScopedMap.insert name (SS.Current, SS.ConcreteType ty') tyenv
-    modify (\rw -> rw { rwEnviron = Environ varenv tyenv' cryenv })
 
 typedTermOfString :: SharedContext -> String -> IO TypedTerm
 typedTermOfString sc str =

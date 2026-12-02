@@ -324,7 +324,7 @@ initialState readFileFn =
                 , roBasicSS = ss
                 }
          rw = TopLevelRW
-                { rwEnviron = Environ ScopedMap.empty ScopedMap.empty cenv
+                { rwEnviron = Environ ScopedMap.empty cenv
                 , rwRebindables = Map.empty
                 , rwPosition = PosInternal "SAWServer"
                 , rwStackTrace = Trace.empty

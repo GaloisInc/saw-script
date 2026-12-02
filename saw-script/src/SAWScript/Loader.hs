@@ -366,7 +366,7 @@ readTypedefPure ::
     Ty.TCIncremental ->
     Text ->
     Text ->
-    (Type, Ty.TCIncremental)
+    Ty.TCIncremental
 readTypedefPure lc tcenv name str =
     -- This is for use during initialization, so we can use the default ppopts
     let ppopts = PPS.defaultOpts in
@@ -374,7 +374,10 @@ readTypedefPure lc tcenv name str =
         whoAmI = "readTypedefPure on " <> name
     in
     let schema = readAnyPure ppopts fakeFileName str "end-of-input" parseSchema whoAmI in
-    panicOnTyMsgs (Text.pack fakeFileName) $ Ty.checkTypedef ppopts lc tcenv name schema
+    let ((), tcenv') =
+          panicOnTyMsgs (Text.pack fakeFileName) $ Ty.checkTypedef ppopts lc tcenv name schema
+    in
+    tcenv'
 
 -- | Read a schema pattern from a string. This is used by the
 --   :search REPL command.
