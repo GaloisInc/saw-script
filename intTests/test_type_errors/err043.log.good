@@ -1,5 +1,5 @@
 Loading file "err043.saw"
 Stack trace:
    (builtin) (at top level)
-Not a monomorphic type: t.31 -> t.31
+Not a monomorphic type: t.5 -> t.5
 FAILED

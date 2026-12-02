@@ -58,6 +58,7 @@ import SAWCentral.AST (PrimitiveLifecycle(..), everythingAvailable, ppSchema, pr
 import SAWCentral.Value (Environ(..), TopLevelRO(..), TopLevelRW(..))
 
 import SAWScript.Panic (panic)
+import qualified SAWScript.Typechecker as Ty
 import qualified SAWScript.Loader as Loader
 import SAWScript.Search (compileSearchPattern, matchSearchPattern)
 import SAWScript.Interpreter (interpretReplStmts)
@@ -132,9 +133,9 @@ helpCmd cmd
        -- the rebindables.
        let Environ varenv _tyenv _cryenvs = rwEnviron rw
        case ScopedMap.lookup cmd varenv of
-         Just (_pos, _lc, _ty, _v, Just doc) ->
+         Just (_pos, _lc, _v, Just doc) ->
            liftIO $ mapM_ TextIO.putStrLn doc
-         Just (_pos, _lc, _ty, _v, Nothing) -> do
+         Just (_pos, _lc, _v, Nothing) -> do
            liftIO $ putStrLn $ "// No documentation is available."
            typeOfCmd cmd
          Nothing ->
@@ -179,28 +180,19 @@ searchCmd str
      rw <- getTopLevelRW
      ppopts <- getPPOpts
      let opts = roOptions ro
-         environ = rwEnviron rw
-         rebindables = rwRebindables rw
      pat <- liftIO $
          Loader.readSchemaPattern opts replFileName tcenv avail str
 
      let primsAvail = rwPrimsAvail rw
-     let Environ varenv tyenv _cryenv = environ
+     let (varenv, tyenv) = Ty.browse tcenv
 
      let search = compileSearchPattern tyenv pat
-         check (_pos, lc, ty, _v, _docs) =
+         check (_pos, lc, _rb, ty) =
              if matchSearchPattern search ty then
                  Just (lc, ty)
              else
                  Nothing
-         checkRb (_pos, ty, _v) =
-             if matchSearchPattern search ty then
-                 Just (Current, ty)
-             else
-                 Nothing
-         varMatches = Map.mapMaybe check $ ScopedMap.flatten varenv
-         rbMatches = Map.mapMaybe checkRb rebindables
-         allMatches = Map.union varMatches rbMatches
+         allMatches = Map.mapMaybe check $ ScopedMap.flatten varenv
 
          -- Divide the results into visible, experimental-not-visible,
          -- and deprecated-not-visible.

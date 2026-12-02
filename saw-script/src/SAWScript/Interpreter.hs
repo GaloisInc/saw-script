@@ -89,7 +89,7 @@ import SAWCentral.JavaType
 import SAWCentral.LLVMBuiltins
 import SAWCentral.Options
 import SAWScript.Typechecker (TCIncremental, initialTCIncremental, checkStmt, typesMatch, addAbstractType)
-import qualified SAWScript.Typechecker as Ty (Message(..), StmtContext(..))
+import qualified SAWScript.Typechecker as Ty (Message(..), StmtContext(..), lookupValue, freezeBuiltins)
 import SAWScript.Panic (HasCallStack, panic)
 import SAWCentral.TopLevel
 import SAWCentral.Utils
@@ -422,9 +422,8 @@ bindPattern rb pat ms v =
           "Source position: " <> ppPosition allpos,
           "Pattern: " <> SS.ppPattern ppopts pat
        ]
-    SS.PVar _allpos xpos x (Just ty) ->
-      let s = fromMaybe (SS.tMono ty) ms in
-      extendEnv xpos x rb s Nothing v
+    SS.PVar _allpos xpos x (Just _ty) ->
+      extendEnv xpos x rb Nothing v
     SS.PTuple _pos ps ->
       case v of
         VTuple vs -> do
@@ -859,7 +858,7 @@ applyValues pos funinfo fun args =
          ]
 
 -- | Look up a variable in the environment.
-lookupVar :: SS.Name -> TopLevel (SS.Schema, Value)
+lookupVar :: SS.Name -> TopLevel Value
 lookupVar x = do
     avail <- gets rwPrimsAvail
     Environ varenv _tyenv _cryenv <- gets rwEnviron
@@ -869,21 +868,21 @@ lookupVar x = do
                 -- Try the rebindable environment
                 case Map.lookup x rbenv of
                     Nothing -> Nothing
-                    Just (_defpos, ty, v) -> Just (Current, ty, v)
-            Just (_defpos, lc, ty, v, _doc) -> Just (lc, ty, v)
+                    Just (_defpos, v) -> Just (Current, v)
+            Just (_defpos, lc, v, _doc) -> Just (lc, v)
     case info of
         Nothing ->
             -- This should be rejected by the typechecker; panic
             panic "interpretExpr" [
                 "Read of unknown variable " <> x
             ]
-        Just (lc, ty, v) -> do
+        Just (lc, v) -> do
             unless (Set.member lc avail) $
                 -- This case is also rejected by the typechecker
                 panic "interpretExpr" [
                      "Read of inaccessible variable " <> x
                 ]
-            pure (ty, v)
+            pure v
 
 -- Eval an expression.
 --
@@ -946,7 +945,7 @@ interpretExpr expr =
           ret <- tupleLookupValue pos a i
           return ret
       SS.Var pos x -> do
-          (_ty, v) <- lookupVar x
+          v <- lookupVar x
           case v of
               VUndefined -> do
                   let pos' = ppPosition pos
@@ -960,12 +959,14 @@ interpretExpr expr =
                 Nothing -> panic "interpretExpr" ["subshell missing type env"]
                 Just env -> env
           let x = "subshell"
-          -- Look it up in the environment to get the type
-          -- (which also crosschecks availability)
-          (ty, _v) <- lookupVar x
-          let ty' = case ty of
-                SS.Forall [] t' -> t'
-                _ -> panic "interpretExpr" [x <> " is unexpectedly polymorphic"]
+          -- Look it up in the environment to check if it's available
+          _v <- lookupVar x
+          -- Look up the type (of subshell itself) in the typing environment
+          -- to avoid hardcoding it. (This is used only to feed toValue)
+          let ty' = case Ty.lookupValue x tcenv of
+                Nothing -> panic "interpretExpr" [x <> " missing from type env"]
+                Just (_pos, _lc, _rb, SS.Forall [] ty) -> ty
+                Just _ -> panic "interpretExpr" [x <> " is unexpectedly polymorphic"]
           -- Now build a value. The point of having this here is to
           -- expose the reference to `topLevelSubshell` where we can
           -- insert extra info from the AST into it. (There isn't any
@@ -981,12 +982,14 @@ interpretExpr expr =
                 Nothing -> panic "interpretExpr" ["proof_subshell missing type env"]
                 Just env -> env
           let x = "proof_subshell"
-          -- Look it up in the environment to get the type
-          -- (which also crosschecks availability)
-          (ty, _v) <- lookupVar x
-          let ty' = case ty of
-                SS.Forall [] t' -> t'
-                _ -> panic "interpretExpr" [x <> " is unexpectedly polymorphic"]
+          -- Look it up in the environment to check if it's available
+          _v <- lookupVar x
+          -- Look up the type (of subshell itself) in the typing environment
+          -- to avoid hardcoding it. (This is used only to feed toValue)
+          let ty' = case Ty.lookupValue x tcenv of
+                Nothing -> panic "interpretExpr" [x <> " missing from type env"]
+                Just (_pos, _lc, _rb, SS.Forall [] ty) -> ty
+                Just _ -> panic "interpretExpr" [x <> " is unexpectedly polymorphic"]
           -- Now build a value. The point of having this here is to
           -- expose the reference to `proofScriptSubshell` where we
           -- can insert extra info from the AST into it. (There isn't
@@ -1072,15 +1075,6 @@ interpretDeclGroup rebindable dg = case dg of
                         "Expression found: " <> SS.ppExpr ppopts e0
                     ]
 
-            -- Get the type (scheme) for one of the declarations.
-            extractType x mty = case mty of
-                Nothing ->
-                    panic "interpretDeclGroup" [
-                        "Found declaration with no type in a recursive decl group",
-                        "Variable: " <> x
-                    ]
-                Just ty -> ty
-
             -- Get the name for one of the declarations.
             -- Recursive declaration sets are only allowed to contain
             -- functions, so the pattern cannot be a tuple.
@@ -1095,14 +1089,12 @@ interpretDeclGroup rebindable dg = case dg of
                     ]
 
             -- Get all the info for a decl.
-            extractBoth (SS.Decl _ pat mty e) =
+            extractBoth (SS.Decl _ pat _mty e) =
                 case extractName pat of
                     Nothing -> Nothing
                     Just (xpos, x) ->
-                        let ty = extractType x mty
-                            fv = extractFunction x e
-                        in
-                        Just (xpos, x, rebindable, ty, Nothing, fv)
+                        let fv = extractFunction x e in
+                        Just (xpos, x, rebindable, Nothing, fv)
 
             -- Extract all the info for all decls.
             ds' = mapMaybe extractBoth ds
@@ -1652,18 +1644,28 @@ interpretMain tcenv = do
       tyMonadic = SS.tApply prov (SS.tTopLevel prov) tyRet
       tyExpected = SS.Forall [(SS.SchemaNameExplicit pos, "a")] tyMonadic
   let main = case ScopedMap.lookup "main" varenv of
-          Just (_defpos, lc, tyFound, v, _doc) -> Just (lc, tyFound, v)
+          Just (_defpos, lc, v, _doc) -> Just (lc, v)
           -- Having main be rebindable doesn't make much sense, but
           -- it's easier to have this code than to spend time
           -- explaining that it's not allowed.
           Nothing -> case Map.lookup "main" rbenv of
               Nothing -> Nothing
-              Just (_defpos, tyFound, v) -> Just (Current, tyFound, v)
+              Just (_defpos, v) -> Just (Current, v)
   case main of
     Nothing ->
       -- Don't fail or complain if there's no main.
       return ()
-    Just (Current, tyFound, v) -> case tyFound of
+    Just (Current, v) -> do
+      tyFound <- case Ty.lookupValue "main" tcenv of
+            Nothing -> do
+                sc <- getSharedContext
+                v' <- liftIO $ ppValue sc v
+                panic "interpretMain" [
+                    "No main in the typing environment, but a value exists",
+                    "Value: " <> v'
+                 ]
+            Just (_pos, _lc, _rb, ty) -> pure ty
+      case tyFound of
         SS.Forall _ (SS.TyApply _ _ _) -> do
             -- It looks like a monadic value, so check more carefully.
             ppopts <- getPPOpts
@@ -1680,7 +1682,7 @@ interpretMain tcenv = do
             -- If the type is something entirely random, like a Term or a
             -- String or something, just ignore it.
             return ()
-    Just (lc, _ty, _v) ->
+    Just (lc, _v) ->
       -- There is no way for things other than primitives to get marked
       -- experimental or deprecated, so this isn't possible. If we allow
       -- users to deprecate their own functions in the future, change
@@ -8764,7 +8766,7 @@ primValueEnv ::
    Options ->
    BuiltinContext ->
    TCIncremental ->   
-   (Map SS.Name (SS.Pos, PrimitiveLifecycle, SS.Schema, Value, Maybe [Text]),
+   (Map SS.Name (SS.Pos, PrimitiveLifecycle, Value, Maybe [Text]),
     TCIncremental)
 primValueEnv opts bic tcenv = (varenv, tcenv')
   where
@@ -8796,7 +8798,7 @@ primValueEnv opts bic tcenv = (varenv, tcenv')
           header <> tag p <> name n p <> primitiveDoc p
       extract n p =
           let pos = SS.PosInternal "<<builtin>>" in
-          (pos, primitiveLife p, primitiveType p,
+          (pos, primitiveLife p,
            (primitiveFn p) opts bic, Just $ doc n p)
 
 primEnviron :: (?rcx :: RunCtx) => Options -> BuiltinContext -> CEnv.CryptolEnv -> (Environ, TCIncremental)
@@ -8813,4 +8815,4 @@ primEnviron opts bic cenv =
         (varenv0, tcenv') = primValueEnv opts bic tcenv
         varenv = ScopedMap.push $ ScopedMap.seed varenv0
     in
-    (Environ varenv tyenv cenv, tcenv')
+    (Environ varenv tyenv cenv, Ty.freezeBuiltins tcenv')

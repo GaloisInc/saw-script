@@ -963,7 +963,7 @@ evaluateTypedTerm sc (TypedTerm tp _) = do
 --      - the value
 --      - the help text if any
 type VarEnv = ScopedMap SS.Name (SS.Pos, SS.PrimitiveLifecycle,
-                                 SS.Schema, Value, Maybe [Text])
+                                 Value, Maybe [Text])
 
 -- | The type environment: a map from type names to:
 --      - the lifecycle setting (experimental/current/deprecated/etc)
@@ -993,7 +993,7 @@ data Environ = Environ {
 --   Note: because no builtins are rebindable, there are no lifecycle
 --   or help text fields. There is, currently at least, no way to
 --   populate those for non-builtins.
-type RebindableEnv = Map SS.Name (SS.Pos, SS.Schema, Value)
+type RebindableEnv = Map SS.Name (SS.Pos, Value)
 
 -- | Enter a scope.
 pushScope :: TopLevel ()
@@ -1455,8 +1455,8 @@ addJVMTrans trans = do
   let jvmt = rwJVMTrans rw
   putTopLevelRW ( rw { rwJVMTrans = trans <> jvmt })
 
-extendEnv :: SS.Pos -> SS.Name -> SS.Rebindable -> SS.Schema -> Maybe [Text] -> Value -> TopLevel ()
-extendEnv pos name rb ty doc v = do
+extendEnv :: SS.Pos -> SS.Name -> SS.Rebindable -> Maybe [Text] -> Value -> TopLevel ()
+extendEnv pos name rb doc v = do
      sc <- gets rwSharedContext
      let ident = T.mkIdent name
          modname = T.packModName [name]
@@ -1471,13 +1471,13 @@ extendEnv pos name rb ty doc v = do
              -- ever after. We ought to remove it from rbenv; however, it's
              -- not easy to know here whether we're at the top level or not.
              -- FUTURE: maybe this will become easier in the long run.
-             let ve' = ScopedMap.insert name (pos, SS.Current, ty, v, doc) varenv in
+             let ve' = ScopedMap.insert name (pos, SS.Current, v, doc) varenv in
              (ve', rbenv)
            SS.RebindableVar ->
              -- The typechecker restricts this to happen only at the
              -- top level and only if any existing variable is already
              -- rebindable, so we don't have to update varenv.
-             let re' = Map.insert name (pos, ty, v) rbenv in
+             let re' = Map.insert name (pos, v) rbenv in
              (varenv, re')
 
      -- Mirror the value into the Cryptol environment if appropriate.
@@ -1506,7 +1506,7 @@ extendEnv pos name rb ty doc v = do
          rwRebindables = rbenv'
      })
 
-extendEnvMulti :: [(SS.Pos, SS.Name, SS.Rebindable, SS.Schema, Maybe [Text], Environ -> Value)] -> TopLevel ()
+extendEnvMulti :: [(SS.Pos, SS.Name, SS.Rebindable, Maybe [Text], Environ -> Value)] -> TopLevel ()
 extendEnvMulti bindings = do
 
      -- Update the SAWScript environment.
@@ -1523,7 +1523,7 @@ extendEnvMulti bindings = do
      --
      -- Be sure to insert v' (rather than v) so the panic check is
      -- actually performed.
-     let insert (pos, name, rb, ty, doc, fv) tmpenv =
+     let insert (pos, name, rb, doc, fv) tmpenv =
              let v = fv environ'
                  v' = case v of
                      VLambda{} -> v
@@ -1547,7 +1547,7 @@ extendEnvMulti bindings = do
                              "Source position: " <> ppPosition pos
                          ]
              in
-             ScopedMap.insert name (pos, SS.Current, ty, v'', doc) tmpenv
+             ScopedMap.insert name (pos, SS.Current, v'', doc) tmpenv
          varenv' = foldr insert varenv bindings
          environ' = Environ varenv' tyenv cryenv
 

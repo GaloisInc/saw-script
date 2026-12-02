@@ -26,6 +26,9 @@ module SAWScript.Typechecker
     , checkTypedef
     , addAbstractType
     , checkSchemaPattern
+    , freezeBuiltins
+    , browse
+    , lookupValue
     ) where
 
 import Control.Monad (when, foldM, zipWithM_)
@@ -3776,6 +3779,57 @@ checkSchemaPattern _avail _incr pat =
     -- it's a nop.
     --
     ([], pat)
+
+-- | Do an extra push on the environment that we don't intend to ever
+--   pop. We do this after loading the builtins, so they live in their
+--   own scope relative to user vars. This materially improves the
+--   :env output, and also maybe makes things slightly faster because
+--   we aren't updating the maps that include all the builtins.
+--
+--   Take the opportunity to reset the unification var counter, after
+--   crosschecking that there are no outstanding unification vars.
+freezeBuiltins :: TCIncremental -> TCIncremental
+freezeBuiltins incr =
+    let varEnv = tciVarEnv incr
+        tyEnv = tciTyEnv incr
+        uni = Map.union (unifyVars varEnv) (unifyVars tyEnv)
+        varEnv' = ScopedMap.push varEnv
+        tyEnv' = ScopedMap.push tyEnv
+    in
+    if Map.null uni then
+        incr { tciVarEnv = varEnv',tciTyEnv = tyEnv', tciNextTypeIndex = 0 }
+    else
+        -- This runs at startup time so the default print options are ok
+        let ppopts = PPS.defaultOpts in
+        let once (ix, prov) =
+                "   " <> ppType ppopts (TyUnifyVar prov ix)
+            uni' = map once (Map.toList uni)
+            heading = "Loose/leftover unification vars from builtins:"
+            msg = heading : uni'
+        in
+        panic "freezeBuiltins" msg
+
+-- | Return the contents of the environment in an interrogable form
+--   for user-facing use like :env.
+--
+--   For now, we'll just return the internal maps. FUTURE: we could
+--   filter by visibility here instead. Also FUTURE: this is the
+--   place to do it if we want to do something special with loose
+--   unresolved unification vars so they print more helpfully in
+--   the REPL commands.
+browse ::
+    TCIncremental ->
+    (VarEnv, TyEnv)
+browse incr =
+    (tciVarEnv incr, tciTyEnv incr)
+
+-- | Look up a (variable) name in the value typing environment.
+lookupValue ::
+    Text ->
+    TCIncremental ->
+    Maybe (Pos, PrimitiveLifecycle, Rebindable, Schema)
+lookupValue x incr =
+    ScopedMap.lookup x $ tciVarEnv incr
 
 
 {-

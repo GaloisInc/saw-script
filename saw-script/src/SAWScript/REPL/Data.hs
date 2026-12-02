@@ -41,8 +41,9 @@ import qualified CryptolSAWCore.Pretty as CryPP
 import CryptolSAWCore.CryptolEnv
 
 import qualified SAWCentral.AST as AST
-import SAWCentral.Value (TopLevelRW(..), Environ(..))
+import SAWCentral.Value (TopLevelRW(..))
 
+import qualified SAWScript.Typechecker as Ty
 import SAWScript.REPL.Monad
 import Control.Monad.IO.Class (liftIO)
 
@@ -69,23 +70,21 @@ getCryptolTypeNames =
 getSAWScriptValueNames :: REPL [Text]
 getSAWScriptValueNames = do
   rw <- getTopLevelRW
+  tcenv <- getTCIncremental
+  let (valenv, _tyenv) = Ty.browse tcenv
   let avail = rwPrimsAvail rw
-      visible (_, lc, _, _, _) = Set.member lc avail
-      Environ valenv _tyenv _cryenv = rwEnviron rw
-      rbenv = rwRebindables rw
-  let rnames1 = ScopedMap.allKeys $ ScopedMap.filter visible valenv
-      rnames2 = Map.keys rbenv
-  return (rnames1 ++ rnames2)
+      visible (_, lc, _, _) = Set.member lc avail
+  pure $ ScopedMap.allKeys $ ScopedMap.filter visible valenv
 
 -- | Get visible type names for Haskeline completion.
 getSAWScriptTypeNames :: REPL [Text]
 getSAWScriptTypeNames = do
   rw <- getTopLevelRW
+  tcenv <- getTCIncremental
+  let (_varenv, tyenv) = Ty.browse tcenv
   let avail = rwPrimsAvail rw
       visible (lc, _) = Set.member lc avail
-      Environ _valenv tyenv _cryenv = rwEnviron rw
-  let rnames = ScopedMap.allKeys $ ScopedMap.filter visible tyenv
-  return rnames
+  pure $ ScopedMap.allKeys $ ScopedMap.filter visible tyenv
 
 -- Type shorthand for list of pairs of names and types.
 type VarEnvList = [(Text, AST.Schema)]
@@ -99,22 +98,25 @@ type VarEnvList = [(Text, AST.Schema)]
 getSAWScriptVarEnv :: REPL (VarEnvList, [VarEnvList])
 getSAWScriptVarEnv = do
   rw <- getTopLevelRW
-  let Environ varenv _tyenv _cryenv = rwEnviron rw
-      rbenv = rwRebindables rw
-      avail = rwPrimsAvail rw
+  tcenv <- getTCIncremental
+  let (varenv, _tyenv) = Ty.browse tcenv
+  let avail = rwPrimsAvail rw
 
-  -- Get the rebindable globals. These are always visible.
-  let extractRB (x, (_pos, ty, _v)) = (x, ty)
-      rebindables = map extractRB $ Map.assocs rbenv
+  -- Get the rebindable globals separately. (These are always visible.)
+  let extractRB (x, (_pos, _lc, rb, ty)) = case rb of
+        AST.ReadOnlyVar -> Nothing
+        AST.RebindableVar -> Just (x, ty)
+      rebindables = mapMaybe extractRB $ ScopedMap.allAssocs varenv
 
   -- Get the scopes.
   --
   -- Reverse the list so the innermost is last, because that's what
   -- people will expect to see when it's printed.
   --
-  let extractVar (x, (_pos, lc, ty, _v, _doc)) =
-        if Set.member lc avail then Just (x, ty)
-        else Nothing
+  let extractVar (x, (_pos, lc, rb, ty)) = case rb of
+        AST.ReadOnlyVar | Set.member lc avail -> Just (x, ty)
+        AST.ReadOnlyVar | otherwise -> Nothing
+        AST.RebindableVar -> Nothing
       extractScope entries = mapMaybe extractVar entries
       scopes = map extractScope $ reverse $ ScopedMap.scopedAssocs varenv
 
@@ -131,8 +133,9 @@ type TypeEnvList = [(Text, AST.NamedType)]
 getSAWScriptTypeEnv :: REPL [TypeEnvList]
 getSAWScriptTypeEnv = do
   rw <- getTopLevelRW
-  let Environ _varenv tyenv _cryenv = rwEnviron rw
-      avail = rwPrimsAvail rw
+  tcenv <- getTCIncremental
+  let (_varenv, tyenv) = Ty.browse tcenv
+  let avail = rwPrimsAvail rw
 
   -- Get the scopes.
   --
