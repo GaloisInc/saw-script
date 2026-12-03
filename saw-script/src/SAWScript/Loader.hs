@@ -12,8 +12,8 @@ module SAWScript.Loader (
     readTypedefPure,
     readSchemaPattern,
     readExpression,
-    readREPLTextUnchecked,
-    findAndLoadFileUnchecked
+    readREPLText,
+    findAndLoadFile
   ) where
 
 import qualified Data.Text.IO as TextIO (readFile)
@@ -443,17 +443,51 @@ readExpression sc opts ppopts fileName tcenv str = do
 --
 --   May produce more than one statement if the statement given is an
 --   @include@.
-readREPLTextUnchecked ::
+readREPLText ::
     SharedContext -> Options -> PPS.Opts ->
-    FilePath -> Text ->
-    IO [Stmt]
-readREPLTextUnchecked sc opts ppopts fileName str = do
+    FilePath -> Ty.TCIncremental -> Ty.StmtContext -> Text ->
+    IO ([Stmt], Ty.TCIncremental)
+readREPLText sc opts ppopts fileName tcenv ctx str = do
   seen <- emptySeenSet
   let incpath = (".", Options.importPath opts)
 
   stmts0 <- readAnyIO sc fileName str "end-of-line" parseREPLText
   stmts1 <- resolveIncludes sc 0{-depth-} seen incpath opts ppopts Inc.processStmts stmts0
-  Subshells.processStmts sc stmts1
+  stmts2 <- Subshells.processStmts sc stmts1
+
+  let typingResults =
+        let isError msg = case msg of
+              Ty.Error{} -> True
+              _ -> False
+        in
+        let (msgs, result) = Ty.checkStmts ppopts tcenv ctx stmts2 in
+        if any isError msgs then
+            -- If it doesn't typecheck as statements, and it was a single
+            -- plain expression, which will come through as _ <- e
+            -- (`PImplicit` rather than `PWild`), wrap it in "return" and try
+            -- again.
+            case stmts2 of
+                [StmtBind spos (PImplicit wpos wty) e] ->
+                    let epos = Pos.getPos e
+                        ret = Var epos "return"
+                        e' = Application epos ret [(Nothing, e)]
+                        rstmt = StmtBind spos (PImplicit wpos wty) e'
+                    in
+                    let (msgs', result') =
+                          Ty.checkStmts ppopts tcenv ctx [rstmt]
+                    in
+                    if any isError msgs' then
+                        -- did not work, use original messages
+                        (msgs, result)
+                    else
+                        -- worked, use this version
+                        (msgs', result')
+                _ ->
+                    -- doesn't match, use the original errors
+                    (msgs, result)
+        else
+            (msgs, result)
+  dispatchTyMsgs sc typingResults
 
 -- | Find a file, potentially looking in a list of multiple search paths (as
 -- specified via the @SAW_IMPORT_PATH@ environment variable or
@@ -537,10 +571,14 @@ includeFile sc depth seen incpath opts ppopts fname once = do
 -- found, load it. If not, fail by returning `Left`.
 --
 -- Doesn't run the typechecker (yet).
-findAndLoadFileUnchecked :: SharedContext -> Options -> PPS.Opts -> FilePath -> IO [Stmt]
-findAndLoadFileUnchecked sc opts ppopts fp = do
+findAndLoadFile ::
+    SharedContext -> Options -> PPS.Opts ->
+    Ty.TCIncremental -> FilePath ->
+    IO ([Stmt], Ty.TCIncremental)
+findAndLoadFile sc opts ppopts tcenv fp = do
   let depth = 0
   seen <- emptySeenSet
   let incpath = (".", Options.importPath opts)
       once = False
-  includeFile sc depth seen incpath opts ppopts fp once
+  stmts <- includeFile sc depth seen incpath opts ppopts fp once
+  dispatchTyMsgs sc $ Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts

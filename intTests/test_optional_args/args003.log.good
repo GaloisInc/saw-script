@@ -19,4 +19,39 @@ args003.saw:7:10-7:29: Note: The found type Int -> b?Int -> Int arises from this
 let (g : b?Int -> Int -> Int) (a?=0 : Int) (x : Int) = x;
          ^^^^^^^^^^^^^^^^^^^
 
+args003.saw:8:6-8:27: Error: Mismatched named parameters.
+    Missing from Int -> Int -> Int:
+       a : Int
+    Expected: Int -> a?Int -> Int
+    Found:    Int -> Int -> Int
+
+let (h : Int -> Int -> Int) (a?=0 : Int) (x : Int) = x;
+     ^^^^^^^^^^^^^^^^^^^^^
+args003.saw:8:29-8:50: Note: The expected type Int -> a?Int -> Int arises from this parameter list...
+let (h : Int -> Int -> Int) (a?=0 : Int) (x : Int) = x;
+                            ^^^^^^^^^^^^^^^^^^^^^
+args003.saw:8:54-8:55: Note: ...and this function body
+let (h : Int -> Int -> Int) (a?=0 : Int) (x : Int) = x;
+                                                     ^
+args003.saw:8:10-8:27: Note: The found type Int -> Int -> Int arises from this explicit type name
+let (h : Int -> Int -> Int) (a?=0 : Int) (x : Int) = x;
+         ^^^^^^^^^^^^^^^^^
+
+args003.saw:8:6-8:27: Error: Type mismatch.
+    Perhaps a function was not given enough arguments?
+    Expected: Int
+    Found:    Int -> Int
+
+    Expected: Int -> a?Int -> Int
+    Found:    Int -> Int -> Int
+
+let (h : Int -> Int -> Int) (a?=0 : Int) (x : Int) = x;
+     ^^^^^^^^^^^^^^^^^^^^^
+args003.saw:8:47-8:50: Note: The expected type Int arises from this explicit type name
+let (h : Int -> Int -> Int) (a?=0 : Int) (x : Int) = x;
+                                              ^^^
+args003.saw:8:10-8:27: Note: The found type Int -> Int arises from this explicit type name
+let (h : Int -> Int -> Int) (a?=0 : Int) (x : Int) = x;
+         ^^^^^^^^^^^^^^^^^
+
 FAILED
