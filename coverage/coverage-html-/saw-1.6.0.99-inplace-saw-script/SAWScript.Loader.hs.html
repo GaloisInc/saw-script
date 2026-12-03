@@ -27,7 +27,7 @@ span.spaces    { background: white }
 <span class="lineno">    8 </span>-}
 <span class="lineno">    9 </span>
 <span class="lineno">   10 </span>module SAWScript.Loader (
-<span class="lineno">   11 </span>    readSchemaPure,
+<span class="lineno">   11 </span>    readBuiltinPure,
 <span class="lineno">   12 </span>    readTypedefPure,
 <span class="lineno">   13 </span>    readSchemaPattern,
 <span class="lineno">   14 </span>    readExpression,
@@ -337,7 +337,7 @@ span.spaces    { background: white }
 <span class="lineno">  318 </span>-- Note: there is no way to reach @include@ statements from type
 <span class="lineno">  319 </span>-- schemas, so no need to process includes in what we read.
 <span class="lineno">  320 </span>--
-<span class="lineno">  321 </span>readSchemaPure ::
+<span class="lineno">  321 </span>readBuiltinPure ::
 <span class="lineno">  322 </span>    -- | Name of the builtin whose type signature we're reading
 <span class="lineno">  323 </span>    Text -&gt;
 <span class="lineno">  324 </span>    -- | Lifecycle state of the builtin
@@ -347,15 +347,15 @@ span.spaces    { background: white }
 <span class="lineno">  328 </span>    -- | Text to read from
 <span class="lineno">  329 </span>    Text -&gt;
 <span class="lineno">  330 </span>    -- | Result (a type scheme)
-<span class="lineno">  331 </span>    Schema
-<span class="lineno">  332 </span><span class="decl"><span class="istickedoff">readSchemaPure name lc tcenv str =</span>
+<span class="lineno">  331 </span>    (Schema, Ty.TCIncremental)
+<span class="lineno">  332 </span><span class="decl"><span class="istickedoff">readBuiltinPure name lc tcenv str =</span>
 <span class="lineno">  333 </span><span class="spaces">    </span><span class="istickedoff">-- This is for use during initialization, so we can use the default ppopts</span>
 <span class="lineno">  334 </span><span class="spaces">    </span><span class="istickedoff">let <span class="nottickedoff">ppopts = PPS.defaultOpts</span> in</span>
 <span class="lineno">  335 </span><span class="spaces">    </span><span class="istickedoff">let fakeFileName = Text.unpack $ &quot;&lt;definition of &quot; &lt;&gt; name &lt;&gt; &quot;&gt;&quot;</span>
 <span class="lineno">  336 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">whoAmI = &quot;readSchemaPure on &quot; &lt;&gt; name</span></span>
 <span class="lineno">  337 </span><span class="spaces">    </span><span class="istickedoff">in</span>
 <span class="lineno">  338 </span><span class="spaces">    </span><span class="istickedoff">let schema = readAnyPure <span class="nottickedoff">ppopts</span> fakeFileName str <span class="nottickedoff">&quot;end-of-input&quot;</span> parseSchema <span class="nottickedoff">whoAmI</span> in</span>
-<span class="lineno">  339 </span><span class="spaces">    </span><span class="istickedoff">panicOnTyMsgs <span class="nottickedoff">(Text.pack fakeFileName)</span> $ Ty.checkSchema <span class="nottickedoff">ppopts</span> lc tcenv schema <span class="nottickedoff">name</span></span></span>
+<span class="lineno">  339 </span><span class="spaces">    </span><span class="istickedoff">panicOnTyMsgs <span class="nottickedoff">(Text.pack fakeFileName)</span> $ Ty.checkBuiltin <span class="nottickedoff">ppopts</span> lc tcenv name schema</span></span>
 <span class="lineno">  340 </span>
 <span class="lineno">  341 </span>-- | Read a typedef from a pair of strings. The name is separate; the
 <span class="lineno">  342 </span>--   expansion is a type schema that must be monomorphic. This is used

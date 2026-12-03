@@ -107,7 +107,7 @@ span.spaces    { background: white }
 <span class="lineno">   88 </span>import SAWCentral.JavaType
 <span class="lineno">   89 </span>import SAWCentral.LLVMBuiltins
 <span class="lineno">   90 </span>import SAWCentral.Options
-<span class="lineno">   91 </span>import SAWScript.Typechecker (TCIncremental, initialTCIncremental, checkStmt, typesMatch, addAbstractType, addBuiltin)
+<span class="lineno">   91 </span>import SAWScript.Typechecker (TCIncremental, initialTCIncremental, checkStmt, typesMatch, addAbstractType)
 <span class="lineno">   92 </span>import qualified SAWScript.Typechecker as Ty (Message(..), StmtContext(..))
 <span class="lineno">   93 </span>import SAWScript.Panic (HasCallStack, panic)
 <span class="lineno">   94 </span>import SAWCentral.TopLevel
@@ -8669,179 +8669,170 @@ span.spaces    { background: white }
 <span class="lineno"> 8650 </span><span class="spaces">        </span><span class="istickedoff">-- :search, or a direct use of the builtin. This is one of the</span>
 <span class="lineno"> 8651 </span><span class="spaces">        </span><span class="istickedoff">-- reasons we have a :env call in the test suite, even though</span>
 <span class="lineno"> 8652 </span><span class="spaces">        </span><span class="istickedoff">-- it requires maintenance for every change to the builtins.</span>
-<span class="lineno"> 8653 </span><span class="spaces">        </span><span class="istickedoff">-- Otherwise the panics in readSchemaPure can go unnoticed.</span>
-<span class="lineno"> 8654 </span><span class="spaces">        </span><span class="istickedoff">ty' = Loader.readSchemaPure name lc tcenv ty</span>
+<span class="lineno"> 8653 </span><span class="spaces">        </span><span class="istickedoff">-- Otherwise the panics in readBuiltinPure can go unnoticed.</span>
+<span class="lineno"> 8654 </span><span class="spaces">        </span><span class="istickedoff">(ty', tcenv') = Loader.readBuiltinPure name lc tcenv ty</span>
 <span class="lineno"> 8655 </span><span class="spaces">        </span><span class="istickedoff">ty'' = case ty' of</span>
 <span class="lineno"> 8656 </span><span class="spaces">            </span><span class="istickedoff">SS.Forall _ t -&gt; t</span>
-<span class="lineno"> 8657 </span><span class="spaces">        </span><span class="istickedoff">-- This is the position we use for the declaration position of</span>
-<span class="lineno"> 8658 </span><span class="spaces">        </span><span class="istickedoff">-- builtins. FUTURE: use something that prints a little more</span>
-<span class="lineno"> 8659 </span><span class="spaces">        </span><span class="istickedoff">-- nicely. (Users will see it if they e.g. rebind a builtin's</span>
-<span class="lineno"> 8660 </span><span class="spaces">        </span><span class="istickedoff">-- name.)</span>
-<span class="lineno"> 8661 </span><span class="spaces">        </span><span class="istickedoff">pos = SS.PosInternal &quot;&lt;&lt;builtin&gt;&gt;&quot;</span>
-<span class="lineno"> 8662 </span><span class="spaces">        </span><span class="istickedoff">-- readSchemaPure checks the schema, not a full declaration,</span>
-<span class="lineno"> 8663 </span><span class="spaces">        </span><span class="istickedoff">-- so it doesn't add to TCIncremental. Add explicitly.</span>
-<span class="lineno"> 8664 </span><span class="spaces">        </span><span class="istickedoff">-- FUTURE: simplify this so there's one call.</span>
-<span class="lineno"> 8665 </span><span class="spaces">        </span><span class="istickedoff">tcenv' = addBuiltin pos name lc ty' tcenv</span>
-<span class="lineno"> 8666 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 8667 </span><span class="spaces">    </span><span class="istickedoff">pureVal :: forall t. IsValue t =&gt; t -&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
-<span class="lineno"> 8668 </span><span class="spaces">    </span><span class="istickedoff">pureVal x ty name _ _ = toValue ty name x</span>
-<span class="lineno"> 8669 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 8670 </span><span class="spaces">    </span><span class="istickedoff">-- pureVal can be used for anything with an IsValue instance,</span>
-<span class="lineno"> 8671 </span><span class="spaces">    </span><span class="istickedoff">-- including functions and monadic functions. However, there are</span>
-<span class="lineno"> 8672 </span><span class="spaces">    </span><span class="istickedoff">-- two kinds of functions in TopLevel that we might embed: those</span>
-<span class="lineno"> 8673 </span><span class="spaces">    </span><span class="istickedoff">-- that are meant to be &quot;pure&quot; in SAWScript, and those that</span>
-<span class="lineno"> 8674 </span><span class="spaces">    </span><span class="istickedoff">-- execute in SAWScript's own TopLevel. The former need to use</span>
-<span class="lineno"> 8675 </span><span class="spaces">    </span><span class="istickedoff">-- funVal* instead. The IsValue instances are intended for</span>
-<span class="lineno"> 8676 </span><span class="spaces">    </span><span class="istickedoff">-- functions in TopLevel that execute in SAWScript TopLevel. If</span>
-<span class="lineno"> 8677 </span><span class="spaces">    </span><span class="istickedoff">-- you use that with a function meant to be &quot;pure&quot;, you get a</span>
-<span class="lineno"> 8678 </span><span class="spaces">    </span><span class="istickedoff">-- function that returns a VTopLevel instead of executing.</span>
-<span class="lineno"> 8679 </span><span class="spaces">    </span><span class="istickedoff">--</span>
-<span class="lineno"> 8680 </span><span class="spaces">    </span><span class="istickedoff">-- XXX: come up with a clearer name for these... not to mention</span>
-<span class="lineno"> 8681 </span><span class="spaces">    </span><span class="istickedoff">-- pureVal... considering that it's the &quot;pure&quot; ones that _don't_</span>
-<span class="lineno"> 8682 </span><span class="spaces">    </span><span class="istickedoff">-- use pureVal...</span>
-<span class="lineno"> 8683 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 8684 </span><span class="spaces">    </span><span class="istickedoff">funVal1 :: forall a t. (FromValue a, IsValue t) =&gt; (a -&gt; TopLevel t)</span>
-<span class="lineno"> 8685 </span><span class="spaces">               </span><span class="istickedoff">-&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
-<span class="lineno"> 8686 </span><span class="spaces">    </span><span class="istickedoff">funVal1 f ty name _ _ =</span>
-<span class="lineno"> 8687 </span><span class="spaces">      </span><span class="istickedoff">let ty' = case ty of</span>
-<span class="lineno"> 8688 </span><span class="spaces">            </span><span class="istickedoff">SS.TyFunc _pos (SS.NamedParamInfo 1 []) [_param] _namedParams ret -&gt; ret</span>
-<span class="lineno"> 8689 </span><span class="spaces">            </span><span class="istickedoff">_ -&gt; <span class="nottickedoff">panic &quot;funVal1&quot; [name &lt;&gt; &quot;: Wrong type signature&quot;]</span></span>
-<span class="lineno"> 8690 </span><span class="spaces">      </span><span class="istickedoff">in</span>
-<span class="lineno"> 8691 </span><span class="spaces">      </span><span class="istickedoff">VBuiltin <span class="nottickedoff">atRestPos</span> name <span class="nottickedoff">Seq.empty</span> Map.empty $</span>
-<span class="lineno"> 8692 </span><span class="spaces">        </span><span class="istickedoff">OneMorePositionalArg $ \a -&gt;</span>
-<span class="lineno"> 8693 </span><span class="spaces">          </span><span class="istickedoff">toValue ty' <span class="nottickedoff">name</span> &lt;$&gt; f (fromValue FromArgument a)</span>
-<span class="lineno"> 8694 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 8695 </span><span class="spaces">    </span><span class="istickedoff">funVal2 :: forall a b t. (FromValue a, FromValue b, IsValue t) =&gt; (a -&gt; b -&gt; TopLevel t)</span>
-<span class="lineno"> 8696 </span><span class="spaces">               </span><span class="istickedoff">-&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
-<span class="lineno"> 8697 </span><span class="spaces">    </span><span class="istickedoff">funVal2 f ty name _ _ =</span>
-<span class="lineno"> 8698 </span><span class="spaces">      </span><span class="istickedoff">let ty' = case ty of</span>
-<span class="lineno"> 8699 </span><span class="spaces">            </span><span class="istickedoff">SS.TyFunc _pos (SS.NamedParamInfo 2 []) [_p1, _p2] _namedParams ret -&gt; ret</span>
-<span class="lineno"> 8700 </span><span class="spaces">            </span><span class="istickedoff">_ -&gt; <span class="nottickedoff">panic &quot;funVal2&quot; [name &lt;&gt; &quot;: Wrong type signature&quot;]</span></span>
-<span class="lineno"> 8701 </span><span class="spaces">      </span><span class="istickedoff">in</span>
-<span class="lineno"> 8702 </span><span class="spaces">      </span><span class="istickedoff">VBuiltin <span class="nottickedoff">atRestPos</span> name <span class="nottickedoff">Seq.empty</span> Map.empty $</span>
-<span class="lineno"> 8703 </span><span class="spaces">        </span><span class="istickedoff">ManyMorePositionalArgs $ \a -&gt; return $</span>
-<span class="lineno"> 8704 </span><span class="spaces">        </span><span class="istickedoff">OneMorePositionalArg $ \b -&gt;</span>
-<span class="lineno"> 8705 </span><span class="spaces">          </span><span class="istickedoff">toValue ty' <span class="nottickedoff">name</span> &lt;$&gt; f (fromValue <span class="nottickedoff">FromArgument</span> a) (fromValue <span class="nottickedoff">FromArgument</span> b)</span>
-<span class="lineno"> 8706 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 8707 </span><span class="spaces">    </span><span class="istickedoff">funVal3 :: forall a b c t. (FromValue a, FromValue b, FromValue c, IsValue t) =&gt; (a -&gt; b -&gt; c -&gt; TopLevel t)</span>
-<span class="lineno"> 8708 </span><span class="spaces">               </span><span class="istickedoff">-&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
-<span class="lineno"> 8709 </span><span class="spaces">    </span><span class="istickedoff">funVal3 f ty name _ _ =</span>
-<span class="lineno"> 8710 </span><span class="spaces">      </span><span class="istickedoff">let ty' = case ty of</span>
-<span class="lineno"> 8711 </span><span class="spaces">            </span><span class="istickedoff">SS.TyFunc _pos (SS.NamedParamInfo 3 []) [_p1, _p2, _p3] _namedParams ret -&gt; ret</span>
-<span class="lineno"> 8712 </span><span class="spaces">            </span><span class="istickedoff">_ -&gt; <span class="nottickedoff">panic &quot;funVal3&quot; [name &lt;&gt; &quot;: Wrong type signature&quot;]</span></span>
-<span class="lineno"> 8713 </span><span class="spaces">      </span><span class="istickedoff">in</span>
-<span class="lineno"> 8714 </span><span class="spaces">      </span><span class="istickedoff">VBuiltin <span class="nottickedoff">atRestPos</span> name <span class="nottickedoff">Seq.empty</span> Map.empty $</span>
-<span class="lineno"> 8715 </span><span class="spaces">        </span><span class="istickedoff">ManyMorePositionalArgs $ \a -&gt; return $</span>
-<span class="lineno"> 8716 </span><span class="spaces">        </span><span class="istickedoff">ManyMorePositionalArgs $ \b -&gt; return $</span>
-<span class="lineno"> 8717 </span><span class="spaces">        </span><span class="istickedoff">OneMorePositionalArg $ \c -&gt;</span>
-<span class="lineno"> 8718 </span><span class="spaces">          </span><span class="istickedoff">toValue ty' <span class="nottickedoff">name</span> &lt;$&gt; f (fromValue <span class="nottickedoff">FromArgument</span> a) (fromValue <span class="nottickedoff">FromArgument</span> b) (fromValue <span class="nottickedoff">FromArgument</span> c)</span>
-<span class="lineno"> 8719 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 8720 </span><span class="spaces">    </span><span class="istickedoff">scVal :: forall t. IsValue t =&gt;</span>
-<span class="lineno"> 8721 </span><span class="spaces">             </span><span class="istickedoff">(SharedContext -&gt; t) -&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
-<span class="lineno"> 8722 </span><span class="spaces">    </span><span class="istickedoff">scVal f ty name _ bic = toValue ty <span class="nottickedoff">name</span> (f (biSharedContext bic))</span>
-<span class="lineno"> 8723 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 8724 </span><span class="spaces">    </span><span class="istickedoff">scVal' :: forall t. IsValue t =&gt;</span>
-<span class="lineno"> 8725 </span><span class="spaces">             </span><span class="istickedoff">(SharedContext -&gt; Options -&gt; t) -&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
-<span class="lineno"> 8726 </span><span class="spaces">    </span><span class="istickedoff"><span class="nottickedoff">scVal' f ty name opts bic = toValue ty name (f (biSharedContext bic) opts)</span></span>
-<span class="lineno"> 8727 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 8728 </span><span class="spaces">    </span><span class="istickedoff">bicVal :: forall t. IsValue t =&gt;</span>
-<span class="lineno"> 8729 </span><span class="spaces">              </span><span class="istickedoff">(BuiltinContext -&gt; Options -&gt; t) -&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
-<span class="lineno"> 8730 </span><span class="spaces">    </span><span class="istickedoff">bicVal f ty name opts bic = toValue ty name (f bic opts)</span></span>
-<span class="lineno"> 8731 </span>
-<span class="lineno"> 8732 </span>-- The &quot;cooked&quot; primitives table that's been typechecked, and includes
-<span class="lineno"> 8733 </span>-- the resulting typing environment.
-<span class="lineno"> 8734 </span>--
-<span class="lineno"> 8735 </span>-- Note: it doesn't matter what order we process the primitives in, so
-<span class="lineno"> 8736 </span>-- this uses foldr because it's generally preferred in Haskell.
-<span class="lineno"> 8737 </span>primitives :: (?rcx :: RunCtx) =&gt;
-<span class="lineno"> 8738 </span>    TCIncremental -&gt; (Map SS.Name Primitive, TCIncremental)
-<span class="lineno"> 8739 </span><span class="decl"><span class="istickedoff">primitives tcenv0 =</span>
-<span class="lineno"> 8740 </span><span class="spaces">    </span><span class="istickedoff">let once rawprim (tbl, tcenv) =</span>
-<span class="lineno"> 8741 </span><span class="spaces">            </span><span class="istickedoff">let ((name, prim), tcenv') = rawprim tcenv in</span>
-<span class="lineno"> 8742 </span><span class="spaces">            </span><span class="istickedoff">let tbl' = Map.insert name prim tbl in</span>
-<span class="lineno"> 8743 </span><span class="spaces">            </span><span class="istickedoff">(tbl', tcenv')</span>
-<span class="lineno"> 8744 </span><span class="spaces">    </span><span class="istickedoff">in</span>
-<span class="lineno"> 8745 </span><span class="spaces">    </span><span class="istickedoff">foldr once (Map.empty, tcenv0) rawprimitives</span></span>
-<span class="lineno"> 8746 </span>
-<span class="lineno"> 8747 </span>-- FUTURE: extract here is now functionally a nop, so if things don't
-<span class="lineno"> 8748 </span>-- change going forward we should consider simplifying so primTypes
-<span class="lineno"> 8749 </span>-- uses the same type as the interpreter environment this function
-<span class="lineno"> 8750 </span>-- seeds, instead of its own.
-<span class="lineno"> 8751 </span>primNamedTypeEnv :: (ScopedMap SS.Name (PrimitiveLifecycle, SS.NamedType), TCIncremental)
-<span class="lineno"> 8752 </span><span class="decl"><span class="istickedoff">primNamedTypeEnv =</span>
-<span class="lineno"> 8753 </span><span class="spaces">    </span><span class="istickedoff">let (tyenv, tcenv) = primTypes</span>
-<span class="lineno"> 8754 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">extract pt = (primTypeLife pt, primTypeType pt)</span></span>
-<span class="lineno"> 8755 </span><span class="spaces">    </span><span class="istickedoff">in</span>
-<span class="lineno"> 8756 </span><span class="spaces">    </span><span class="istickedoff">(ScopedMap.seed $ fmap <span class="nottickedoff">extract</span> tyenv, tcenv)</span></span>
-<span class="lineno"> 8757 </span>
-<span class="lineno"> 8758 </span>-- | Initial value environment for the interpreter.
-<span class="lineno"> 8759 </span>--
-<span class="lineno"> 8760 </span>--   Contains the lifecycle state, the type, the value, and the
-<span class="lineno"> 8761 </span>--   documentation for each builtin.
-<span class="lineno"> 8762 </span>--
-<span class="lineno"> 8763 </span>--   Note: all builtins have documentation; the environment type
-<span class="lineno"> 8764 </span>--   includes a Maybe for the documentation so it can also be used for
-<span class="lineno"> 8765 </span>--   user definitions.
-<span class="lineno"> 8766 </span>--
-<span class="lineno"> 8767 </span>--   FUTURE: extract here is now functionally a nop, so we should
-<span class="lineno"> 8768 </span>--   consider simplifying so `primitives` uses the same type as the
-<span class="lineno"> 8769 </span>--   interpreter environment this function seeds, instead of its own.
-<span class="lineno"> 8770 </span>--
-<span class="lineno"> 8771 </span>primValueEnv ::
-<span class="lineno"> 8772 </span>   (?rcx :: RunCtx) =&gt;
-<span class="lineno"> 8773 </span>   Options -&gt;
-<span class="lineno"> 8774 </span>   BuiltinContext -&gt;
-<span class="lineno"> 8775 </span>   TCIncremental -&gt;   
-<span class="lineno"> 8776 </span>   (Map SS.Name (SS.Pos, PrimitiveLifecycle, SS.Schema, Value, Maybe [Text]),
-<span class="lineno"> 8777 </span>    TCIncremental)
-<span class="lineno"> 8778 </span><span class="decl"><span class="istickedoff">primValueEnv opts bic tcenv = (varenv, tcenv')</span>
-<span class="lineno"> 8779 </span><span class="spaces">  </span><span class="istickedoff">where</span>
-<span class="lineno"> 8780 </span><span class="spaces">      </span><span class="istickedoff">(primtbl, tcenv') = primitives tcenv</span>
-<span class="lineno"> 8781 </span><span class="spaces">      </span><span class="istickedoff">varenv = Map.mapWithKey extract primtbl</span>
-<span class="lineno"> 8782 </span><span class="spaces">      </span><span class="istickedoff">header = [</span>
-<span class="lineno"> 8783 </span><span class="spaces">          </span><span class="istickedoff">&quot;Description&quot;,</span>
-<span class="lineno"> 8784 </span><span class="spaces">          </span><span class="istickedoff">&quot;-----------&quot;,</span>
-<span class="lineno"> 8785 </span><span class="spaces">          </span><span class="istickedoff">&quot;&quot;</span>
-<span class="lineno"> 8786 </span><span class="spaces">       </span><span class="istickedoff">]</span>
-<span class="lineno"> 8787 </span><span class="spaces">      </span><span class="istickedoff">tag p = case primitiveLife p of</span>
-<span class="lineno"> 8788 </span><span class="spaces">          </span><span class="istickedoff">Current -&gt; []</span>
-<span class="lineno"> 8789 </span><span class="spaces">          </span><span class="istickedoff">WarnDeprecated -&gt; <span class="nottickedoff">[&quot;DEPRECATED AND WILL WARN&quot;, &quot;&quot;]</span></span>
-<span class="lineno"> 8790 </span><span class="spaces">          </span><span class="istickedoff">HideDeprecated -&gt; <span class="nottickedoff">[&quot;DEPRECATED AND UNAVAILABLE BY DEFAULT&quot;, &quot;&quot;]</span></span>
-<span class="lineno"> 8791 </span><span class="spaces">          </span><span class="istickedoff">Experimental -&gt; <span class="nottickedoff">[&quot;EXPERIMENTAL&quot;, &quot;&quot;]</span></span>
-<span class="lineno"> 8792 </span><span class="spaces">      </span><span class="istickedoff">name n p = [</span>
-<span class="lineno"> 8793 </span><span class="spaces">          </span><span class="istickedoff">-- Use the raw (original text) version of the type, so any</span>
-<span class="lineno"> 8794 </span><span class="spaces">          </span><span class="istickedoff">-- optional parameters print where they were strategically</span>
-<span class="lineno"> 8795 </span><span class="spaces">          </span><span class="istickedoff">-- placed by hand, and in the original order, not all</span>
-<span class="lineno"> 8796 </span><span class="spaces">          </span><span class="istickedoff">-- shifted to the end or the beginning and sorted</span>
-<span class="lineno"> 8797 </span><span class="spaces">          </span><span class="istickedoff">-- alphabetically. (Currently the printer prints them all at</span>
-<span class="lineno"> 8798 </span><span class="spaces">          </span><span class="istickedoff">-- the end; all at the beginning is easy, anything else is a</span>
-<span class="lineno"> 8799 </span><span class="spaces">          </span><span class="istickedoff">-- lot more complicated, and we lose the original order</span>
-<span class="lineno"> 8800 </span><span class="spaces">          </span><span class="istickedoff">-- regardless.)</span>
-<span class="lineno"> 8801 </span><span class="spaces">          </span><span class="istickedoff">&quot;    &quot; &lt;&gt; n &lt;&gt; &quot; : &quot; &lt;&gt; (primitiveRawType p),</span>
-<span class="lineno"> 8802 </span><span class="spaces">          </span><span class="istickedoff">&quot;&quot;</span>
-<span class="lineno"> 8803 </span><span class="spaces">       </span><span class="istickedoff">]</span>
-<span class="lineno"> 8804 </span><span class="spaces">      </span><span class="istickedoff">doc n p =</span>
-<span class="lineno"> 8805 </span><span class="spaces">          </span><span class="istickedoff">header &lt;&gt; tag p &lt;&gt; name n p &lt;&gt; primitiveDoc p</span>
-<span class="lineno"> 8806 </span><span class="spaces">      </span><span class="istickedoff">extract n p =</span>
-<span class="lineno"> 8807 </span><span class="spaces">          </span><span class="istickedoff">let <span class="nottickedoff">pos = SS.PosInternal &quot;&lt;&lt;builtin&gt;&gt;&quot;</span> in</span>
-<span class="lineno"> 8808 </span><span class="spaces">          </span><span class="istickedoff">(<span class="nottickedoff">pos</span>, primitiveLife p, primitiveType p,</span>
-<span class="lineno"> 8809 </span><span class="spaces">           </span><span class="istickedoff">(primitiveFn p) opts bic, Just $ doc n p)</span></span>
-<span class="lineno"> 8810 </span>
-<span class="lineno"> 8811 </span>primEnviron :: (?rcx :: RunCtx) =&gt; Options -&gt; BuiltinContext -&gt; CEnv.CryptolEnv -&gt; (Environ, TCIncremental)
-<span class="lineno"> 8812 </span><span class="decl"><span class="istickedoff">primEnviron opts bic cenv =</span>
-<span class="lineno"> 8813 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 8814 </span><span class="spaces">    </span><span class="istickedoff">-- Do a scope push so the builtins live by themselves in their own</span>
-<span class="lineno"> 8815 </span><span class="spaces">    </span><span class="istickedoff">-- scope layer. This has the result of separating them from the</span>
-<span class="lineno"> 8816 </span><span class="spaces">    </span><span class="istickedoff">-- user's variables in the :env output (which is now grouped by</span>
-<span class="lineno"> 8817 </span><span class="spaces">    </span><span class="istickedoff">-- scope) and, because the builtin layer is readonly, might be</span>
-<span class="lineno"> 8818 </span><span class="spaces">    </span><span class="istickedoff">-- marginally more efficient as the user's globals are added.</span>
-<span class="lineno"> 8819 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 8820 </span><span class="spaces">    </span><span class="istickedoff">let (tyenv0, tcenv) = primNamedTypeEnv</span>
-<span class="lineno"> 8821 </span><span class="spaces">        </span><span class="istickedoff">tyenv = ScopedMap.push tyenv0</span>
-<span class="lineno"> 8822 </span><span class="spaces">        </span><span class="istickedoff">(varenv0, tcenv') = primValueEnv opts bic tcenv</span>
-<span class="lineno"> 8823 </span><span class="spaces">        </span><span class="istickedoff">varenv = ScopedMap.push $ ScopedMap.seed varenv0</span>
-<span class="lineno"> 8824 </span><span class="spaces">    </span><span class="istickedoff">in</span>
-<span class="lineno"> 8825 </span><span class="spaces">    </span><span class="istickedoff">(Environ varenv tyenv cenv, tcenv')</span></span>
+<span class="lineno"> 8657 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 8658 </span><span class="spaces">    </span><span class="istickedoff">pureVal :: forall t. IsValue t =&gt; t -&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
+<span class="lineno"> 8659 </span><span class="spaces">    </span><span class="istickedoff">pureVal x ty name _ _ = toValue ty name x</span>
+<span class="lineno"> 8660 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 8661 </span><span class="spaces">    </span><span class="istickedoff">-- pureVal can be used for anything with an IsValue instance,</span>
+<span class="lineno"> 8662 </span><span class="spaces">    </span><span class="istickedoff">-- including functions and monadic functions. However, there are</span>
+<span class="lineno"> 8663 </span><span class="spaces">    </span><span class="istickedoff">-- two kinds of functions in TopLevel that we might embed: those</span>
+<span class="lineno"> 8664 </span><span class="spaces">    </span><span class="istickedoff">-- that are meant to be &quot;pure&quot; in SAWScript, and those that</span>
+<span class="lineno"> 8665 </span><span class="spaces">    </span><span class="istickedoff">-- execute in SAWScript's own TopLevel. The former need to use</span>
+<span class="lineno"> 8666 </span><span class="spaces">    </span><span class="istickedoff">-- funVal* instead. The IsValue instances are intended for</span>
+<span class="lineno"> 8667 </span><span class="spaces">    </span><span class="istickedoff">-- functions in TopLevel that execute in SAWScript TopLevel. If</span>
+<span class="lineno"> 8668 </span><span class="spaces">    </span><span class="istickedoff">-- you use that with a function meant to be &quot;pure&quot;, you get a</span>
+<span class="lineno"> 8669 </span><span class="spaces">    </span><span class="istickedoff">-- function that returns a VTopLevel instead of executing.</span>
+<span class="lineno"> 8670 </span><span class="spaces">    </span><span class="istickedoff">--</span>
+<span class="lineno"> 8671 </span><span class="spaces">    </span><span class="istickedoff">-- XXX: come up with a clearer name for these... not to mention</span>
+<span class="lineno"> 8672 </span><span class="spaces">    </span><span class="istickedoff">-- pureVal... considering that it's the &quot;pure&quot; ones that _don't_</span>
+<span class="lineno"> 8673 </span><span class="spaces">    </span><span class="istickedoff">-- use pureVal...</span>
+<span class="lineno"> 8674 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 8675 </span><span class="spaces">    </span><span class="istickedoff">funVal1 :: forall a t. (FromValue a, IsValue t) =&gt; (a -&gt; TopLevel t)</span>
+<span class="lineno"> 8676 </span><span class="spaces">               </span><span class="istickedoff">-&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
+<span class="lineno"> 8677 </span><span class="spaces">    </span><span class="istickedoff">funVal1 f ty name _ _ =</span>
+<span class="lineno"> 8678 </span><span class="spaces">      </span><span class="istickedoff">let ty' = case ty of</span>
+<span class="lineno"> 8679 </span><span class="spaces">            </span><span class="istickedoff">SS.TyFunc _pos (SS.NamedParamInfo 1 []) [_param] _namedParams ret -&gt; ret</span>
+<span class="lineno"> 8680 </span><span class="spaces">            </span><span class="istickedoff">_ -&gt; <span class="nottickedoff">panic &quot;funVal1&quot; [name &lt;&gt; &quot;: Wrong type signature&quot;]</span></span>
+<span class="lineno"> 8681 </span><span class="spaces">      </span><span class="istickedoff">in</span>
+<span class="lineno"> 8682 </span><span class="spaces">      </span><span class="istickedoff">VBuiltin <span class="nottickedoff">atRestPos</span> name <span class="nottickedoff">Seq.empty</span> Map.empty $</span>
+<span class="lineno"> 8683 </span><span class="spaces">        </span><span class="istickedoff">OneMorePositionalArg $ \a -&gt;</span>
+<span class="lineno"> 8684 </span><span class="spaces">          </span><span class="istickedoff">toValue ty' <span class="nottickedoff">name</span> &lt;$&gt; f (fromValue FromArgument a)</span>
+<span class="lineno"> 8685 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 8686 </span><span class="spaces">    </span><span class="istickedoff">funVal2 :: forall a b t. (FromValue a, FromValue b, IsValue t) =&gt; (a -&gt; b -&gt; TopLevel t)</span>
+<span class="lineno"> 8687 </span><span class="spaces">               </span><span class="istickedoff">-&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
+<span class="lineno"> 8688 </span><span class="spaces">    </span><span class="istickedoff">funVal2 f ty name _ _ =</span>
+<span class="lineno"> 8689 </span><span class="spaces">      </span><span class="istickedoff">let ty' = case ty of</span>
+<span class="lineno"> 8690 </span><span class="spaces">            </span><span class="istickedoff">SS.TyFunc _pos (SS.NamedParamInfo 2 []) [_p1, _p2] _namedParams ret -&gt; ret</span>
+<span class="lineno"> 8691 </span><span class="spaces">            </span><span class="istickedoff">_ -&gt; <span class="nottickedoff">panic &quot;funVal2&quot; [name &lt;&gt; &quot;: Wrong type signature&quot;]</span></span>
+<span class="lineno"> 8692 </span><span class="spaces">      </span><span class="istickedoff">in</span>
+<span class="lineno"> 8693 </span><span class="spaces">      </span><span class="istickedoff">VBuiltin <span class="nottickedoff">atRestPos</span> name <span class="nottickedoff">Seq.empty</span> Map.empty $</span>
+<span class="lineno"> 8694 </span><span class="spaces">        </span><span class="istickedoff">ManyMorePositionalArgs $ \a -&gt; return $</span>
+<span class="lineno"> 8695 </span><span class="spaces">        </span><span class="istickedoff">OneMorePositionalArg $ \b -&gt;</span>
+<span class="lineno"> 8696 </span><span class="spaces">          </span><span class="istickedoff">toValue ty' <span class="nottickedoff">name</span> &lt;$&gt; f (fromValue <span class="nottickedoff">FromArgument</span> a) (fromValue <span class="nottickedoff">FromArgument</span> b)</span>
+<span class="lineno"> 8697 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 8698 </span><span class="spaces">    </span><span class="istickedoff">funVal3 :: forall a b c t. (FromValue a, FromValue b, FromValue c, IsValue t) =&gt; (a -&gt; b -&gt; c -&gt; TopLevel t)</span>
+<span class="lineno"> 8699 </span><span class="spaces">               </span><span class="istickedoff">-&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
+<span class="lineno"> 8700 </span><span class="spaces">    </span><span class="istickedoff">funVal3 f ty name _ _ =</span>
+<span class="lineno"> 8701 </span><span class="spaces">      </span><span class="istickedoff">let ty' = case ty of</span>
+<span class="lineno"> 8702 </span><span class="spaces">            </span><span class="istickedoff">SS.TyFunc _pos (SS.NamedParamInfo 3 []) [_p1, _p2, _p3] _namedParams ret -&gt; ret</span>
+<span class="lineno"> 8703 </span><span class="spaces">            </span><span class="istickedoff">_ -&gt; <span class="nottickedoff">panic &quot;funVal3&quot; [name &lt;&gt; &quot;: Wrong type signature&quot;]</span></span>
+<span class="lineno"> 8704 </span><span class="spaces">      </span><span class="istickedoff">in</span>
+<span class="lineno"> 8705 </span><span class="spaces">      </span><span class="istickedoff">VBuiltin <span class="nottickedoff">atRestPos</span> name <span class="nottickedoff">Seq.empty</span> Map.empty $</span>
+<span class="lineno"> 8706 </span><span class="spaces">        </span><span class="istickedoff">ManyMorePositionalArgs $ \a -&gt; return $</span>
+<span class="lineno"> 8707 </span><span class="spaces">        </span><span class="istickedoff">ManyMorePositionalArgs $ \b -&gt; return $</span>
+<span class="lineno"> 8708 </span><span class="spaces">        </span><span class="istickedoff">OneMorePositionalArg $ \c -&gt;</span>
+<span class="lineno"> 8709 </span><span class="spaces">          </span><span class="istickedoff">toValue ty' <span class="nottickedoff">name</span> &lt;$&gt; f (fromValue <span class="nottickedoff">FromArgument</span> a) (fromValue <span class="nottickedoff">FromArgument</span> b) (fromValue <span class="nottickedoff">FromArgument</span> c)</span>
+<span class="lineno"> 8710 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 8711 </span><span class="spaces">    </span><span class="istickedoff">scVal :: forall t. IsValue t =&gt;</span>
+<span class="lineno"> 8712 </span><span class="spaces">             </span><span class="istickedoff">(SharedContext -&gt; t) -&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
+<span class="lineno"> 8713 </span><span class="spaces">    </span><span class="istickedoff">scVal f ty name _ bic = toValue ty <span class="nottickedoff">name</span> (f (biSharedContext bic))</span>
+<span class="lineno"> 8714 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 8715 </span><span class="spaces">    </span><span class="istickedoff">scVal' :: forall t. IsValue t =&gt;</span>
+<span class="lineno"> 8716 </span><span class="spaces">             </span><span class="istickedoff">(SharedContext -&gt; Options -&gt; t) -&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
+<span class="lineno"> 8717 </span><span class="spaces">    </span><span class="istickedoff"><span class="nottickedoff">scVal' f ty name opts bic = toValue ty name (f (biSharedContext bic) opts)</span></span>
+<span class="lineno"> 8718 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 8719 </span><span class="spaces">    </span><span class="istickedoff">bicVal :: forall t. IsValue t =&gt;</span>
+<span class="lineno"> 8720 </span><span class="spaces">              </span><span class="istickedoff">(BuiltinContext -&gt; Options -&gt; t) -&gt; SS.Type -&gt; Text -&gt; Options -&gt; BuiltinContext -&gt; Value</span>
+<span class="lineno"> 8721 </span><span class="spaces">    </span><span class="istickedoff">bicVal f ty name opts bic = toValue ty name (f bic opts)</span></span>
+<span class="lineno"> 8722 </span>
+<span class="lineno"> 8723 </span>-- The &quot;cooked&quot; primitives table that's been typechecked, and includes
+<span class="lineno"> 8724 </span>-- the resulting typing environment.
+<span class="lineno"> 8725 </span>--
+<span class="lineno"> 8726 </span>-- Note: it doesn't matter what order we process the primitives in, so
+<span class="lineno"> 8727 </span>-- this uses foldr because it's generally preferred in Haskell.
+<span class="lineno"> 8728 </span>primitives :: (?rcx :: RunCtx) =&gt;
+<span class="lineno"> 8729 </span>    TCIncremental -&gt; (Map SS.Name Primitive, TCIncremental)
+<span class="lineno"> 8730 </span><span class="decl"><span class="istickedoff">primitives tcenv0 =</span>
+<span class="lineno"> 8731 </span><span class="spaces">    </span><span class="istickedoff">let once rawprim (tbl, tcenv) =</span>
+<span class="lineno"> 8732 </span><span class="spaces">            </span><span class="istickedoff">let ((name, prim), tcenv') = rawprim tcenv in</span>
+<span class="lineno"> 8733 </span><span class="spaces">            </span><span class="istickedoff">let tbl' = Map.insert name prim tbl in</span>
+<span class="lineno"> 8734 </span><span class="spaces">            </span><span class="istickedoff">(tbl', tcenv')</span>
+<span class="lineno"> 8735 </span><span class="spaces">    </span><span class="istickedoff">in</span>
+<span class="lineno"> 8736 </span><span class="spaces">    </span><span class="istickedoff">foldr once (Map.empty, tcenv0) rawprimitives</span></span>
+<span class="lineno"> 8737 </span>
+<span class="lineno"> 8738 </span>-- FUTURE: extract here is now functionally a nop, so if things don't
+<span class="lineno"> 8739 </span>-- change going forward we should consider simplifying so primTypes
+<span class="lineno"> 8740 </span>-- uses the same type as the interpreter environment this function
+<span class="lineno"> 8741 </span>-- seeds, instead of its own.
+<span class="lineno"> 8742 </span>primNamedTypeEnv :: (ScopedMap SS.Name (PrimitiveLifecycle, SS.NamedType), TCIncremental)
+<span class="lineno"> 8743 </span><span class="decl"><span class="istickedoff">primNamedTypeEnv =</span>
+<span class="lineno"> 8744 </span><span class="spaces">    </span><span class="istickedoff">let (tyenv, tcenv) = primTypes</span>
+<span class="lineno"> 8745 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">extract pt = (primTypeLife pt, primTypeType pt)</span></span>
+<span class="lineno"> 8746 </span><span class="spaces">    </span><span class="istickedoff">in</span>
+<span class="lineno"> 8747 </span><span class="spaces">    </span><span class="istickedoff">(ScopedMap.seed $ fmap <span class="nottickedoff">extract</span> tyenv, tcenv)</span></span>
+<span class="lineno"> 8748 </span>
+<span class="lineno"> 8749 </span>-- | Initial value environment for the interpreter.
+<span class="lineno"> 8750 </span>--
+<span class="lineno"> 8751 </span>--   Contains the lifecycle state, the type, the value, and the
+<span class="lineno"> 8752 </span>--   documentation for each builtin.
+<span class="lineno"> 8753 </span>--
+<span class="lineno"> 8754 </span>--   Note: all builtins have documentation; the environment type
+<span class="lineno"> 8755 </span>--   includes a Maybe for the documentation so it can also be used for
+<span class="lineno"> 8756 </span>--   user definitions.
+<span class="lineno"> 8757 </span>--
+<span class="lineno"> 8758 </span>--   FUTURE: extract here is now functionally a nop, so we should
+<span class="lineno"> 8759 </span>--   consider simplifying so `primitives` uses the same type as the
+<span class="lineno"> 8760 </span>--   interpreter environment this function seeds, instead of its own.
+<span class="lineno"> 8761 </span>--
+<span class="lineno"> 8762 </span>primValueEnv ::
+<span class="lineno"> 8763 </span>   (?rcx :: RunCtx) =&gt;
+<span class="lineno"> 8764 </span>   Options -&gt;
+<span class="lineno"> 8765 </span>   BuiltinContext -&gt;
+<span class="lineno"> 8766 </span>   TCIncremental -&gt;   
+<span class="lineno"> 8767 </span>   (Map SS.Name (SS.Pos, PrimitiveLifecycle, SS.Schema, Value, Maybe [Text]),
+<span class="lineno"> 8768 </span>    TCIncremental)
+<span class="lineno"> 8769 </span><span class="decl"><span class="istickedoff">primValueEnv opts bic tcenv = (varenv, tcenv')</span>
+<span class="lineno"> 8770 </span><span class="spaces">  </span><span class="istickedoff">where</span>
+<span class="lineno"> 8771 </span><span class="spaces">      </span><span class="istickedoff">(primtbl, tcenv') = primitives tcenv</span>
+<span class="lineno"> 8772 </span><span class="spaces">      </span><span class="istickedoff">varenv = Map.mapWithKey extract primtbl</span>
+<span class="lineno"> 8773 </span><span class="spaces">      </span><span class="istickedoff">header = [</span>
+<span class="lineno"> 8774 </span><span class="spaces">          </span><span class="istickedoff">&quot;Description&quot;,</span>
+<span class="lineno"> 8775 </span><span class="spaces">          </span><span class="istickedoff">&quot;-----------&quot;,</span>
+<span class="lineno"> 8776 </span><span class="spaces">          </span><span class="istickedoff">&quot;&quot;</span>
+<span class="lineno"> 8777 </span><span class="spaces">       </span><span class="istickedoff">]</span>
+<span class="lineno"> 8778 </span><span class="spaces">      </span><span class="istickedoff">tag p = case primitiveLife p of</span>
+<span class="lineno"> 8779 </span><span class="spaces">          </span><span class="istickedoff">Current -&gt; []</span>
+<span class="lineno"> 8780 </span><span class="spaces">          </span><span class="istickedoff">WarnDeprecated -&gt; <span class="nottickedoff">[&quot;DEPRECATED AND WILL WARN&quot;, &quot;&quot;]</span></span>
+<span class="lineno"> 8781 </span><span class="spaces">          </span><span class="istickedoff">HideDeprecated -&gt; <span class="nottickedoff">[&quot;DEPRECATED AND UNAVAILABLE BY DEFAULT&quot;, &quot;&quot;]</span></span>
+<span class="lineno"> 8782 </span><span class="spaces">          </span><span class="istickedoff">Experimental -&gt; <span class="nottickedoff">[&quot;EXPERIMENTAL&quot;, &quot;&quot;]</span></span>
+<span class="lineno"> 8783 </span><span class="spaces">      </span><span class="istickedoff">name n p = [</span>
+<span class="lineno"> 8784 </span><span class="spaces">          </span><span class="istickedoff">-- Use the raw (original text) version of the type, so any</span>
+<span class="lineno"> 8785 </span><span class="spaces">          </span><span class="istickedoff">-- optional parameters print where they were strategically</span>
+<span class="lineno"> 8786 </span><span class="spaces">          </span><span class="istickedoff">-- placed by hand, and in the original order, not all</span>
+<span class="lineno"> 8787 </span><span class="spaces">          </span><span class="istickedoff">-- shifted to the end or the beginning and sorted</span>
+<span class="lineno"> 8788 </span><span class="spaces">          </span><span class="istickedoff">-- alphabetically. (Currently the printer prints them all at</span>
+<span class="lineno"> 8789 </span><span class="spaces">          </span><span class="istickedoff">-- the end; all at the beginning is easy, anything else is a</span>
+<span class="lineno"> 8790 </span><span class="spaces">          </span><span class="istickedoff">-- lot more complicated, and we lose the original order</span>
+<span class="lineno"> 8791 </span><span class="spaces">          </span><span class="istickedoff">-- regardless.)</span>
+<span class="lineno"> 8792 </span><span class="spaces">          </span><span class="istickedoff">&quot;    &quot; &lt;&gt; n &lt;&gt; &quot; : &quot; &lt;&gt; (primitiveRawType p),</span>
+<span class="lineno"> 8793 </span><span class="spaces">          </span><span class="istickedoff">&quot;&quot;</span>
+<span class="lineno"> 8794 </span><span class="spaces">       </span><span class="istickedoff">]</span>
+<span class="lineno"> 8795 </span><span class="spaces">      </span><span class="istickedoff">doc n p =</span>
+<span class="lineno"> 8796 </span><span class="spaces">          </span><span class="istickedoff">header &lt;&gt; tag p &lt;&gt; name n p &lt;&gt; primitiveDoc p</span>
+<span class="lineno"> 8797 </span><span class="spaces">      </span><span class="istickedoff">extract n p =</span>
+<span class="lineno"> 8798 </span><span class="spaces">          </span><span class="istickedoff">let <span class="nottickedoff">pos = SS.PosInternal &quot;&lt;&lt;builtin&gt;&gt;&quot;</span> in</span>
+<span class="lineno"> 8799 </span><span class="spaces">          </span><span class="istickedoff">(<span class="nottickedoff">pos</span>, primitiveLife p, primitiveType p,</span>
+<span class="lineno"> 8800 </span><span class="spaces">           </span><span class="istickedoff">(primitiveFn p) opts bic, Just $ doc n p)</span></span>
+<span class="lineno"> 8801 </span>
+<span class="lineno"> 8802 </span>primEnviron :: (?rcx :: RunCtx) =&gt; Options -&gt; BuiltinContext -&gt; CEnv.CryptolEnv -&gt; (Environ, TCIncremental)
+<span class="lineno"> 8803 </span><span class="decl"><span class="istickedoff">primEnviron opts bic cenv =</span>
+<span class="lineno"> 8804 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 8805 </span><span class="spaces">    </span><span class="istickedoff">-- Do a scope push so the builtins live by themselves in their own</span>
+<span class="lineno"> 8806 </span><span class="spaces">    </span><span class="istickedoff">-- scope layer. This has the result of separating them from the</span>
+<span class="lineno"> 8807 </span><span class="spaces">    </span><span class="istickedoff">-- user's variables in the :env output (which is now grouped by</span>
+<span class="lineno"> 8808 </span><span class="spaces">    </span><span class="istickedoff">-- scope) and, because the builtin layer is readonly, might be</span>
+<span class="lineno"> 8809 </span><span class="spaces">    </span><span class="istickedoff">-- marginally more efficient as the user's globals are added.</span>
+<span class="lineno"> 8810 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 8811 </span><span class="spaces">    </span><span class="istickedoff">let (tyenv0, tcenv) = primNamedTypeEnv</span>
+<span class="lineno"> 8812 </span><span class="spaces">        </span><span class="istickedoff">tyenv = ScopedMap.push tyenv0</span>
+<span class="lineno"> 8813 </span><span class="spaces">        </span><span class="istickedoff">(varenv0, tcenv') = primValueEnv opts bic tcenv</span>
+<span class="lineno"> 8814 </span><span class="spaces">        </span><span class="istickedoff">varenv = ScopedMap.push $ ScopedMap.seed varenv0</span>
+<span class="lineno"> 8815 </span><span class="spaces">    </span><span class="istickedoff">in</span>
+<span class="lineno"> 8816 </span><span class="spaces">    </span><span class="istickedoff">(Environ varenv tyenv cenv, tcenv')</span></span>
 
 </pre>
 </body>
