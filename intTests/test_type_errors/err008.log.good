@@ -9,7 +9,7 @@ err008.saw:3:1-3:23: Error: Type mismatch.
     Expected: TopLevel
     Found:    LLVMSetup
 
-    Expected: TopLevel t.0
+    Expected: TopLevel t.26
     Found:    LLVMSetup ()
 
 llvm_assert {{ True }};

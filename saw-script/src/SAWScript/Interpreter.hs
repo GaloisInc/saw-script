@@ -88,7 +88,7 @@ import qualified SAWScript.Loader as Loader
 import SAWCentral.JavaType
 import SAWCentral.LLVMBuiltins
 import SAWCentral.Options
-import SAWScript.Typechecker (TCIncremental, initialTCIncremental, checkStmt, typesMatch, addAbstractType, addBuiltin)
+import SAWScript.Typechecker (TCIncremental, initialTCIncremental, checkStmt, typesMatch, addAbstractType)
 import qualified SAWScript.Typechecker as Ty (Message(..), StmtContext(..))
 import SAWScript.Panic (HasCallStack, panic)
 import SAWCentral.TopLevel
@@ -8650,19 +8650,10 @@ rawprimitives =
         -- :search, or a direct use of the builtin. This is one of the
         -- reasons we have a :env call in the test suite, even though
         -- it requires maintenance for every change to the builtins.
-        -- Otherwise the panics in readSchemaPure can go unnoticed.
-        ty' = Loader.readSchemaPure name lc tcenv ty
+        -- Otherwise the panics in readBuiltinPure can go unnoticed.
+        (ty', tcenv') = Loader.readBuiltinPure name lc tcenv ty
         ty'' = case ty' of
             SS.Forall _ t -> t
-        -- This is the position we use for the declaration position of
-        -- builtins. FUTURE: use something that prints a little more
-        -- nicely. (Users will see it if they e.g. rebind a builtin's
-        -- name.)
-        pos = SS.PosInternal "<<builtin>>"
-        -- readSchemaPure checks the schema, not a full declaration,
-        -- so it doesn't add to TCIncremental. Add explicitly.
-        -- FUTURE: simplify this so there's one call.
-        tcenv' = addBuiltin pos name lc ty' tcenv
 
     pureVal :: forall t. IsValue t => t -> SS.Type -> Text -> Options -> BuiltinContext -> Value
     pureVal x ty name _ _ = toValue ty name x
