@@ -1,0 +1,35 @@
+enable_experimental;
+
+m <- llvm_load_module "test.bc";
+
+print "";
+print "llvm_extract";
+
+f_extracted_term <- llvm_extract m "f";
+print_term f_extracted_term;
+
+print "";
+print "llvm_compositional_extract (1)";
+
+let f_spec_1 = do {
+  llvm_execute_func [];
+
+  llvm_return (llvm_term {{ 42 : [32] }});
+};
+
+(_, f_compositional_extracted_term_1) <- llvm_compositional_extract m "f" "f_compositional_extracted_term_1" [] false f_spec_1 z3;
+print_term (unfold_term ["f_compositional_extracted_term_1"] {{ f_compositional_extracted_term_1 }});
+
+print "";
+print "llvm_compositional_extract (2)";
+
+let f_spec_2 = do {
+  llvm_execute_func [];
+
+  ret <- llvm_fresh_var "ret" (llvm_int 32);
+  llvm_postcond {{ ret == 42 }};
+  llvm_return (llvm_term ret);
+};
+
+(_, f_compositional_extracted_term_2) <- llvm_compositional_extract m "f" "f_compositional_extracted_term_2" [] false f_spec_2 z3;
+print_term (unfold_term ["f_compositional_extracted_term_2"] {{ f_compositional_extracted_term_2 }});
