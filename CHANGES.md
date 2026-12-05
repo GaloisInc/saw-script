@@ -68,6 +68,22 @@ This release supports [version
 
 ## Other Changes
 
+* The behavior and signature of `llvm_compositional_extract` have been
+  changed to be less abusive.
+  Instead of magically binding the extracted `Term` in SAWScript using
+  the passed-in name, the passed-in name is used only at the SAWCore
+  level and the `Term` is returned along with the `LLVMSpec`.
+  Thus if you have a call
+  ```
+     thm <- llvm_compositional_extract m f "foo" ovs True setup z3;
+  ```
+  you should change it to
+  ```
+     (thm, foo) <- llvm_compositional_extract m f "foo" ovs True setup z3;
+  ```
+  The name at the SAWScript level can be the same as the SAWCore name or
+  not as you see fit, as in `llvm_fresh_var` and other similar functions.
+
 * The underlying workings of the subshell builtins (`subshell` and
   `proof_subshell`) have been rearranged.
   The following uses are allowed at the syntactic top level:

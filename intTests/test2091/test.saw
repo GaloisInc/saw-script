@@ -17,7 +17,7 @@ let f_spec_1 = do {
   llvm_return (llvm_term {{ 42 : [32] }});
 };
 
-llvm_compositional_extract m "f" "f_compositional_extracted_term_1" [] false f_spec_1 z3;
+(_, f_compositional_extracted_term_1) <- llvm_compositional_extract m "f" "f_compositional_extracted_term_1" [] false f_spec_1 z3;
 print_term (unfold_term ["f_compositional_extracted_term_1"] {{ f_compositional_extracted_term_1 }});
 
 print "";
@@ -31,5 +31,5 @@ let f_spec_2 = do {
   llvm_return (llvm_term ret);
 };
 
-llvm_compositional_extract m "f" "f_compositional_extracted_term_2" [] false f_spec_2 z3;
+(_, f_compositional_extracted_term_2) <- llvm_compositional_extract m "f" "f_compositional_extracted_term_2" [] false f_spec_2 z3;
 print_term (unfold_term ["f_compositional_extracted_term_2"] {{ f_compositional_extracted_term_2 }});
