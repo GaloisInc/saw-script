@@ -108,8 +108,8 @@ span.spaces    { background: white }
 <span class="lineno">   89 </span>-- Type shorthand for list of pairs of names and types.
 <span class="lineno">   90 </span>type VarEnvList = [(Text, AST.Schema)]
 <span class="lineno">   91 </span>
-<span class="lineno">   92 </span>-- | Get names and printed types from the SAWScript variable
-<span class="lineno">   93 </span>--   environment.
+<span class="lineno">   92 </span>-- | Get names and printed types from the SAWScript typechecker's
+<span class="lineno">   93 </span>--   variable environment.
 <span class="lineno">   94 </span>--
 <span class="lineno">   95 </span>--   Returns the rebindable environment and a list of scopes, with the
 <span class="lineno">   96 </span>--   innermost scope last. (That's the normal print order.)
@@ -141,7 +141,7 @@ span.spaces    { background: white }
 <span class="lineno">  122 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno">  123 </span><span class="spaces">  </span><span class="istickedoff">return (rebindables, scopes)</span></span>
 <span class="lineno">  124 </span>
-<span class="lineno">  125 </span>-- Type shorthand for list of pairs of names and type expansions.
+<span class="lineno">  125 </span>-- | Type shorthand for list of pairs of names and type expansions.
 <span class="lineno">  126 </span>type TypeEnvList = [(Text, AST.NamedType)]
 <span class="lineno">  127 </span>
 <span class="lineno">  128 </span>-- | Get names and printed types from the SAWScript type environment.

@@ -359,16 +359,16 @@ span.spaces    { background: white }
 <span class="lineno">  340 </span>
 <span class="lineno">  341 </span>-- | Read a typedef from a pair of strings. The name is separate; the
 <span class="lineno">  342 </span>--   expansion is a type schema that must be monomorphic. This is used
-<span class="lineno">  343 </span>--   to digest builtin typedefs.
-<span class="lineno">  344 </span>--
-<span class="lineno">  345 </span>-- Pure function that panics on any error or warning. This is
-<span class="lineno">  346 </span>-- appropriate since we use it only to handle the builtins; any
-<span class="lineno">  347 </span>-- glitches there are properly panics.
-<span class="lineno">  348 </span>--
-<span class="lineno">  349 </span>-- The first argument (fileName) is a string to pass as the
-<span class="lineno">  350 </span>-- filename for the lexer, which (complete with line and column
-<span class="lineno">  351 </span>-- numbering of dubious value) will go into the positions of the
-<span class="lineno">  352 </span>-- elements of the resulting type.
+<span class="lineno">  343 </span>--   to digest builtin typedefs. The typedef is added to the typing
+<span class="lineno">  344 </span>--   environment.
+<span class="lineno">  345 </span>--
+<span class="lineno">  346 </span>-- Pure function that panics on any error or warning. This is
+<span class="lineno">  347 </span>-- appropriate since we use it only to handle the builtins; any
+<span class="lineno">  348 </span>-- glitches there are properly panics.
+<span class="lineno">  349 </span>--
+<span class="lineno">  350 </span>-- Generates a fake file name that's passed as the filename to the
+<span class="lineno">  351 </span>-- lexer; this (along with line and column numbering of dubious value)
+<span class="lineno">  352 </span>-- will go into the positions of the elements of the expansion.
 <span class="lineno">  353 </span>--
 <span class="lineno">  354 </span>-- The fake file name names the builtin object involved, so we'll also
 <span class="lineno">  355 </span>-- use it as the panic location string if we need to panic.
@@ -381,11 +381,11 @@ span.spaces    { background: white }
 <span class="lineno">  362 </span>-- schemas, so no need to process includes in what we read.
 <span class="lineno">  363 </span>--
 <span class="lineno">  364 </span>readTypedefPure ::
-<span class="lineno">  365 </span>    PrimitiveLifecycle -&gt;
-<span class="lineno">  366 </span>    Ty.TCIncremental -&gt;
-<span class="lineno">  367 </span>    Text -&gt;
-<span class="lineno">  368 </span>    Text -&gt;
-<span class="lineno">  369 </span>    Ty.TCIncremental
+<span class="lineno">  365 </span>    PrimitiveLifecycle -&gt;       {- ^ The lifecycle state for the new typedef -}
+<span class="lineno">  366 </span>    Ty.TCIncremental -&gt;         {- ^ The typechecker state -}
+<span class="lineno">  367 </span>    Text -&gt;                     {- ^ The name for the new typedef -}
+<span class="lineno">  368 </span>    Text -&gt;                     {- ^ The expansion, parsed as a type schema -}
+<span class="lineno">  369 </span>    Ty.TCIncremental            {- ^ Updated typechecker state -}
 <span class="lineno">  370 </span><span class="decl"><span class="istickedoff">readTypedefPure lc tcenv name str =</span>
 <span class="lineno">  371 </span><span class="spaces">    </span><span class="istickedoff">-- This is for use during initialization, so we can use the default ppopts</span>
 <span class="lineno">  372 </span><span class="spaces">    </span><span class="istickedoff">let <span class="nottickedoff">ppopts = PPS.defaultOpts</span> in</span>

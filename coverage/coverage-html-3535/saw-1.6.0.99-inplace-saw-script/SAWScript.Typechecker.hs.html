@@ -2771,12 +2771,12 @@ span.spaces    { background: white }
 <span class="lineno"> 2752 </span>--
 <span class="lineno"> 2753 </span>-- The expansion (t) has been checked, so it's ok to panic if it
 <span class="lineno"> 2754 </span>-- refers to something not visible in the environment.
-<span class="lineno"> 2755 </span>addTypedef :: Name -&gt; Type -&gt; TI ()
-<span class="lineno"> 2756 </span><span class="decl"><span class="istickedoff">addTypedef a ty = do</span>
+<span class="lineno"> 2755 </span>addTypedef :: Name -&gt; Type -&gt; PrimitiveLifecycle -&gt; TI ()
+<span class="lineno"> 2756 </span><span class="decl"><span class="istickedoff">addTypedef a ty lc = do</span>
 <span class="lineno"> 2757 </span><span class="spaces">    </span><span class="istickedoff">avail &lt;- asks tiPrimsAvail</span>
 <span class="lineno"> 2758 </span><span class="spaces">    </span><span class="istickedoff">env &lt;- getTyEnv</span>
 <span class="lineno"> 2759 </span><span class="spaces">    </span><span class="istickedoff">let ty' = Util.substituteTyVars avail env ty</span>
-<span class="lineno"> 2760 </span><span class="spaces">        </span><span class="istickedoff">env' = ScopedMap.insert a (Current, ConcreteType ty') env</span>
+<span class="lineno"> 2760 </span><span class="spaces">        </span><span class="istickedoff">env' = ScopedMap.insert a (lc, ConcreteType ty') env</span>
 <span class="lineno"> 2761 </span><span class="spaces">    </span><span class="istickedoff">putTyEnv env'</span></span>
 <span class="lineno"> 2762 </span>
 <span class="lineno"> 2763 </span>-- | Break a monadic type down into its monad and value types, if it is one.
@@ -2970,7 +2970,7 @@ span.spaces    { background: white }
 <span class="lineno"> 2951 </span><span class="spaces">            </span><span class="istickedoff">case ScopedMap.lookup a tyenv of</span>
 <span class="lineno"> 2952 </span><span class="spaces">                </span><span class="istickedoff">Nothing -&gt; do</span>
 <span class="lineno"> 2953 </span><span class="spaces">                    </span><span class="istickedoff">let s' = StmtTypedef <span class="nottickedoff">allpos</span> <span class="nottickedoff">apos</span> <span class="nottickedoff">a</span> <span class="nottickedoff">ty'</span></span>
-<span class="lineno"> 2954 </span><span class="spaces">                    </span><span class="istickedoff">addTypedef a ty'</span>
+<span class="lineno"> 2954 </span><span class="spaces">                    </span><span class="istickedoff">addTypedef a ty' Current</span>
 <span class="lineno"> 2955 </span><span class="spaces">                    </span><span class="istickedoff">return s'</span>
 <span class="lineno"> 2956 </span><span class="spaces">                </span><span class="istickedoff">Just (lc, _expansion) -&gt; do</span>
 <span class="lineno"> 2957 </span><span class="spaces">                    </span><span class="istickedoff">-- Prohibit redefining any type, even ones that</span>
@@ -3713,171 +3713,198 @@ span.spaces    { background: white }
 <span class="lineno"> 3694 </span><span class="spaces">          </span><span class="istickedoff">Experimental -&gt; [Current, Experimental]</span>
 <span class="lineno"> 3695 </span><span class="spaces">    </span><span class="istickedoff">runTI <span class="nottickedoff">ppopts</span> avail incr check</span></span>
 <span class="lineno"> 3696 </span>
-<span class="lineno"> 3697 </span>-- | Check a typedef as used when constructing the builtin types table.
-<span class="lineno"> 3698 </span>--   (This is an external interface.)
-<span class="lineno"> 3699 </span>--
-<span class="lineno"> 3700 </span>-- The arguments are the same as checkSchema except we also get the
-<span class="lineno"> 3701 </span>-- name of the typedef, and we do the same things except that we
-<span class="lineno"> 3702 </span>-- also add the name to the incremental state.
-<span class="lineno"> 3703 </span>--
-<span class="lineno"> 3704 </span>-- Also, polymorphic schemas are rejected.
-<span class="lineno"> 3705 </span>--
-<span class="lineno"> 3706 </span>-- XXX: this should share more logic with other things. More cleanup/reorg needed
-<span class="lineno"> 3707 </span>--
-<span class="lineno"> 3708 </span>checkTypedef :: PPS.Opts -&gt; PrimitiveLifecycle -&gt; TCIncremental -&gt; Text -&gt; Schema -&gt; FullResult ()
-<span class="lineno"> 3709 </span><span class="decl"><span class="istickedoff">checkTypedef ppopts contextLC incr name schema = do</span>
-<span class="lineno"> 3710 </span><span class="spaces">    </span><span class="istickedoff">let check = do</span>
-<span class="lineno"> 3711 </span><span class="spaces">          </span><span class="istickedoff">ty &lt;- case schema of</span>
-<span class="lineno"> 3712 </span><span class="spaces">                </span><span class="istickedoff">Forall [] ty -&gt; pure ty</span>
-<span class="lineno"> 3713 </span><span class="spaces">                </span><span class="istickedoff">Forall _ ty -&gt; <span class="nottickedoff">do</span></span>
-<span class="lineno"> 3714 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">let pos = Pos.getPos ty</span></span>
-<span class="lineno"> 3715 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">let name' = PP.pretty name</span></span>
-<span class="lineno"> 3716 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">recordError pos $ &quot;Expansion of typedef&quot; &lt;+&gt; name' &lt;+&gt;</span></span>
-<span class="lineno"> 3717 </span><span class="spaces">                                      </span><span class="istickedoff"><span class="nottickedoff">&quot; may not be polymorphic&quot;</span></span>
-<span class="lineno"> 3718 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">makeErrorTyVar pos</span></span>
-<span class="lineno"> 3719 </span><span class="spaces">          </span><span class="istickedoff">ty' &lt;- checkType kindStar ty</span>
-<span class="lineno"> 3720 </span><span class="spaces">          </span><span class="istickedoff">tyenv &lt;- getTyEnv</span>
-<span class="lineno"> 3721 </span><span class="spaces">          </span><span class="istickedoff">case ScopedMap.lookup name tyenv of</span>
-<span class="lineno"> 3722 </span><span class="spaces">              </span><span class="istickedoff">Nothing -&gt; do</span>
-<span class="lineno"> 3723 </span><span class="spaces">                  </span><span class="istickedoff">addTypedef name ty'</span>
-<span class="lineno"> 3724 </span><span class="spaces">                  </span><span class="istickedoff">pure ()</span>
-<span class="lineno"> 3725 </span><span class="spaces">              </span><span class="istickedoff">Just (_lc, _expansion) -&gt; <span class="nottickedoff">do</span></span>
-<span class="lineno"> 3726 </span><span class="spaces">                  </span><span class="istickedoff"><span class="nottickedoff">let pos = Pos.getPos ty</span></span>
-<span class="lineno"> 3727 </span><span class="spaces">                  </span><span class="istickedoff"><span class="nottickedoff">let name' = PP.pretty name</span></span>
-<span class="lineno"> 3728 </span><span class="spaces">                  </span><span class="istickedoff"><span class="nottickedoff">recordError pos $ &quot;Redefinition of type&quot; &lt;+&gt; name'</span></span>
-<span class="lineno"> 3729 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 3730 </span><span class="spaces">    </span><span class="istickedoff">let avail = Set.fromList $ case contextLC of</span>
-<span class="lineno"> 3731 </span><span class="spaces">            </span><span class="istickedoff">Current -&gt; <span class="nottickedoff">[Current]</span></span>
-<span class="lineno"> 3732 </span><span class="spaces">            </span><span class="istickedoff">WarnDeprecated -&gt; [Current, WarnDeprecated]</span>
-<span class="lineno"> 3733 </span><span class="spaces">            </span><span class="istickedoff">HideDeprecated -&gt; <span class="nottickedoff">[Current, WarnDeprecated, HideDeprecated]</span></span>
-<span class="lineno"> 3734 </span><span class="spaces">            </span><span class="istickedoff">Experimental -&gt; <span class="nottickedoff">[Current, Experimental]</span></span>
-<span class="lineno"> 3735 </span><span class="spaces">    </span><span class="istickedoff">runTI <span class="nottickedoff">ppopts</span> avail incr check</span></span>
-<span class="lineno"> 3736 </span>
-<span class="lineno"> 3737 </span>-- | Add an abstract type to the environment, as used when constructing
-<span class="lineno"> 3738 </span>--   the builtin types table. (This is an external interface.)
-<span class="lineno"> 3739 </span>--
-<span class="lineno"> 3740 </span>addAbstractType :: Text -&gt; PrimitiveLifecycle -&gt; Kind -&gt; TCIncremental -&gt; TCIncremental
-<span class="lineno"> 3741 </span><span class="decl"><span class="istickedoff">addAbstractType name lc kind incr =</span>
-<span class="lineno"> 3742 </span><span class="spaces">    </span><span class="istickedoff">let tyenv = tciTyEnv incr in</span>
-<span class="lineno"> 3743 </span><span class="spaces">    </span><span class="istickedoff">case ScopedMap.lookup name tyenv of</span>
-<span class="lineno"> 3744 </span><span class="spaces">        </span><span class="istickedoff">Nothing -&gt;</span>
-<span class="lineno"> 3745 </span><span class="spaces">            </span><span class="istickedoff">let tyenv' = ScopedMap.insert name (lc, AbstractType kind) tyenv in</span>
-<span class="lineno"> 3746 </span><span class="spaces">            </span><span class="istickedoff">incr { tciTyEnv = tyenv' }</span>
-<span class="lineno"> 3747 </span><span class="spaces">        </span><span class="istickedoff">Just _ -&gt;</span>
-<span class="lineno"> 3748 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">panic &quot;addAbstractType&quot; [</span></span>
-<span class="lineno"> 3749 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">&quot;Type &quot; &lt;&gt; name &lt;&gt; &quot; already exists!&quot;</span></span>
-<span class="lineno"> 3750 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">]</span></span></span>
-<span class="lineno"> 3751 </span>
-<span class="lineno"> 3752 </span>-- | Check a schema (type) pattern as used by @:search@. (This is an
-<span class="lineno"> 3753 </span>--   external interface.)
-<span class="lineno"> 3754 </span>--
-<span class="lineno"> 3755 </span>--   The first two arguments are the starting variable and typedef
-<span class="lineno"> 3756 </span>--   environments to use. The third argument is the pattern.
-<span class="lineno"> 3757 </span>--
-<span class="lineno"> 3758 </span>--   Returns a possibly updated pattern.
-<span class="lineno"> 3759 </span>--
-<span class="lineno"> 3760 </span>--   Otherwise read-only, so does not return a new TCIncremental.
-<span class="lineno"> 3761 </span>--
-<span class="lineno"> 3762 </span>checkSchemaPattern ::
-<span class="lineno"> 3763 </span>      Set PrimitiveLifecycle -&gt;
-<span class="lineno"> 3764 </span>      TCIncremental -&gt;
-<span class="lineno"> 3765 </span>      SchemaPattern -&gt;
-<span class="lineno"> 3766 </span>      PartResult SchemaPattern
-<span class="lineno"> 3767 </span><span class="decl"><span class="istickedoff">checkSchemaPattern _avail _incr pat =</span>
-<span class="lineno"> 3768 </span><span class="spaces">    </span><span class="istickedoff">-- For the time being, do nothing -- we specifically don't want it</span>
-<span class="lineno"> 3769 </span><span class="spaces">    </span><span class="istickedoff">-- to reject unbound/free type variables (see Search.hs for a</span>
-<span class="lineno"> 3770 </span><span class="spaces">    </span><span class="istickedoff">-- discussion of why) or underapplied type constructors, so the</span>
-<span class="lineno"> 3771 </span><span class="spaces">    </span><span class="istickedoff">-- only check in checkType that makes sense to apply is the one</span>
-<span class="lineno"> 3772 </span><span class="spaces">    </span><span class="istickedoff">-- for _overapplied_ type constructors, and that is not critical:</span>
-<span class="lineno"> 3773 </span><span class="spaces">    </span><span class="istickedoff">-- an overapplied type constructor will never match anything</span>
-<span class="lineno"> 3774 </span><span class="spaces">    </span><span class="istickedoff">-- valid.</span>
-<span class="lineno"> 3775 </span><span class="spaces">    </span><span class="istickedoff">--</span>
-<span class="lineno"> 3776 </span><span class="spaces">    </span><span class="istickedoff">-- However, we'd like to reject patterns like &quot;Int Int&quot;</span>
-<span class="lineno"> 3777 </span><span class="spaces">    </span><span class="istickedoff">-- eventually (FUTURE), so we want to keep this hook and keep</span>
-<span class="lineno"> 3778 </span><span class="spaces">    </span><span class="istickedoff">-- knowledge of its internals private here even though for now</span>
-<span class="lineno"> 3779 </span><span class="spaces">    </span><span class="istickedoff">-- it's a nop.</span>
-<span class="lineno"> 3780 </span><span class="spaces">    </span><span class="istickedoff">--</span>
-<span class="lineno"> 3781 </span><span class="spaces">    </span><span class="istickedoff">([], pat)</span></span>
-<span class="lineno"> 3782 </span>
-<span class="lineno"> 3783 </span>-- | Do an extra push on the environment that we don't intend to ever
-<span class="lineno"> 3784 </span>--   pop. We do this after loading the builtins, so they live in their
-<span class="lineno"> 3785 </span>--   own scope relative to user vars. This materially improves the
-<span class="lineno"> 3786 </span>--   :env output, and also maybe makes things slightly faster because
-<span class="lineno"> 3787 </span>--   we aren't updating the maps that include all the builtins.
-<span class="lineno"> 3788 </span>--
-<span class="lineno"> 3789 </span>--   Take the opportunity to reset the unification var counter, after
-<span class="lineno"> 3790 </span>--   crosschecking that there are no outstanding unification vars.
-<span class="lineno"> 3791 </span>freezeBuiltins :: TCIncremental -&gt; TCIncremental
-<span class="lineno"> 3792 </span><span class="decl"><span class="istickedoff">freezeBuiltins incr =</span>
-<span class="lineno"> 3793 </span><span class="spaces">    </span><span class="istickedoff">let varEnv = tciVarEnv incr</span>
-<span class="lineno"> 3794 </span><span class="spaces">        </span><span class="istickedoff">tyEnv = tciTyEnv incr</span>
-<span class="lineno"> 3795 </span><span class="spaces">        </span><span class="istickedoff">uni = Map.union (unifyVars varEnv) (unifyVars tyEnv)</span>
-<span class="lineno"> 3796 </span><span class="spaces">        </span><span class="istickedoff">varEnv' = ScopedMap.push varEnv</span>
-<span class="lineno"> 3797 </span><span class="spaces">        </span><span class="istickedoff">tyEnv' = ScopedMap.push tyEnv</span>
-<span class="lineno"> 3798 </span><span class="spaces">    </span><span class="istickedoff">in</span>
-<span class="lineno"> 3799 </span><span class="spaces">    </span><span class="istickedoff">if <span class="tickonlytrue">Map.null uni</span> then</span>
-<span class="lineno"> 3800 </span><span class="spaces">        </span><span class="istickedoff">incr { tciVarEnv = varEnv',tciTyEnv = tyEnv', tciNextTypeIndex = 0 }</span>
-<span class="lineno"> 3801 </span><span class="spaces">    </span><span class="istickedoff">else</span>
-<span class="lineno"> 3802 </span><span class="spaces">        </span><span class="istickedoff">-- This runs at startup time so the default print options are ok</span>
-<span class="lineno"> 3803 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">let ppopts = PPS.defaultOpts in</span></span>
-<span class="lineno"> 3804 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">let once (ix, prov) =</span></span>
-<span class="lineno"> 3805 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">&quot;   &quot; &lt;&gt; ppType ppopts (TyUnifyVar prov ix)</span></span>
-<span class="lineno"> 3806 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">uni' = map once (Map.toList uni)</span></span>
-<span class="lineno"> 3807 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">heading = &quot;Loose/leftover unification vars from builtins:&quot;</span></span>
-<span class="lineno"> 3808 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">msg = heading : uni'</span></span>
-<span class="lineno"> 3809 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">in</span></span>
-<span class="lineno"> 3810 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">panic &quot;freezeBuiltins&quot; msg</span></span></span>
-<span class="lineno"> 3811 </span>
-<span class="lineno"> 3812 </span>-- | Return the contents of the environment in an interrogable form
-<span class="lineno"> 3813 </span>--   for user-facing use like :env.
-<span class="lineno"> 3814 </span>--
-<span class="lineno"> 3815 </span>--   For now, we'll just return the internal maps. FUTURE: we could
-<span class="lineno"> 3816 </span>--   filter by visibility here instead. Also FUTURE: this is the
-<span class="lineno"> 3817 </span>--   place to do it if we want to do something special with loose
-<span class="lineno"> 3818 </span>--   unresolved unification vars so they print more helpfully in
-<span class="lineno"> 3819 </span>--   the REPL commands.
-<span class="lineno"> 3820 </span>browse ::
-<span class="lineno"> 3821 </span>    TCIncremental -&gt;
-<span class="lineno"> 3822 </span>    (VarEnv, TyEnv)
-<span class="lineno"> 3823 </span><span class="decl"><span class="istickedoff">browse incr =</span>
-<span class="lineno"> 3824 </span><span class="spaces">    </span><span class="istickedoff">(tciVarEnv incr, <span class="nottickedoff">tciTyEnv incr</span>)</span></span>
-<span class="lineno"> 3825 </span>
-<span class="lineno"> 3826 </span>-- | Get all the type names (both typedefs and abstract types) in scope.
-<span class="lineno"> 3827 </span>getBoundTypenames :: TCIncremental -&gt; Set Text
-<span class="lineno"> 3828 </span><span class="decl"><span class="istickedoff">getBoundTypenames incr = ScopedMap.allKeysSet $ tciTyEnv incr</span></span>
-<span class="lineno"> 3829 </span>
-<span class="lineno"> 3830 </span>-- | Look up a (variable) name in the value typing environment.
-<span class="lineno"> 3831 </span>lookupValue ::
-<span class="lineno"> 3832 </span>    Text -&gt;
-<span class="lineno"> 3833 </span>    TCIncremental -&gt;
-<span class="lineno"> 3834 </span>    Maybe (Pos, PrimitiveLifecycle, Rebindable, Schema)
-<span class="lineno"> 3835 </span><span class="decl"><span class="istickedoff">lookupValue x incr =</span>
-<span class="lineno"> 3836 </span><span class="spaces">    </span><span class="istickedoff">ScopedMap.lookup x $ tciVarEnv incr</span></span>
-<span class="lineno"> 3837 </span>
-<span class="lineno"> 3838 </span>
-<span class="lineno"> 3839 </span>{-
-<span class="lineno"> 3840 </span>Note [-Wincomplete-uni-patterns and irrefutable patterns]
-<span class="lineno"> 3841 </span>~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-<span class="lineno"> 3842 </span>Various parts of SAW use irrefutable patterns in functions that assume that
-<span class="lineno"> 3843 </span>their arguments have particular shapes. For example, inferDecl in this module
-<span class="lineno"> 3844 </span>matches on ~[(e1,s)] with an irrefutable pattern because it assumes the
-<span class="lineno"> 3845 </span>invariant that the list will have exactly one element. This lets inferDecl be
-<span class="lineno"> 3846 </span>slightly lazier when evaluated.
-<span class="lineno"> 3847 </span>
-<span class="lineno"> 3848 </span>Unfortunately, this use of irrefutable patterns is at odds with the
-<span class="lineno"> 3849 </span>-Wincomplete-uni-patterns warning. At present, -Wincomplete-uni-patterns will
-<span class="lineno"> 3850 </span>produce a warning for any irrefutable pattern that does not cover all possible
-<span class="lineno"> 3851 </span>data constructors. While we could rewrite functions like `inferDecl` to
-<span class="lineno"> 3852 </span>explicitly provide a fall-through case, that would change its strictness
-<span class="lineno"> 3853 </span>properties. As a result, we simply disable -Wincomplete-uni-patterns warnings
-<span class="lineno"> 3854 </span>in each part of SAW that uses irrefutable patterns.
-<span class="lineno"> 3855 </span>
-<span class="lineno"> 3856 </span>Arguably, -Wincomplete-uni-patterns shouldn't be producing warnings for
-<span class="lineno"> 3857 </span>irrefutable patterns at all. GHC issue #14800
-<span class="lineno"> 3858 </span>(https://gitlab.haskell.org/ghc/ghc/-/issues/14800) proposes this idea.
-<span class="lineno"> 3859 </span>If that issue is fixed in the future, we may want to reconsider whether we want
-<span class="lineno"> 3860 </span>to disable -Wincomplete-uni-patterns.
-<span class="lineno"> 3861 </span>-}
+<span class="lineno"> 3697 </span>-- | Check a typedef, and add it to the environment. Used when
+<span class="lineno"> 3698 </span>--   constructing the builtin types table. (This is an external
+<span class="lineno"> 3699 </span>--   interface.)
+<span class="lineno"> 3700 </span>--
+<span class="lineno"> 3701 </span>--    Polymorphic schemas are rejected.
+<span class="lineno"> 3702 </span>--
+<span class="lineno"> 3703 </span>-- XXX: this should share more logic with other things. More cleanup/reorg needed
+<span class="lineno"> 3704 </span>--
+<span class="lineno"> 3705 </span>checkTypedef ::
+<span class="lineno"> 3706 </span>    -- | Printing options
+<span class="lineno"> 3707 </span>    PPS.Opts -&gt;
+<span class="lineno"> 3708 </span>    -- | Lifecycle for the new typedef
+<span class="lineno"> 3709 </span>    PrimitiveLifecycle -&gt;
+<span class="lineno"> 3710 </span>    -- | Our state
+<span class="lineno"> 3711 </span>    TCIncremental -&gt;
+<span class="lineno"> 3712 </span>    -- | Name for the new typedef
+<span class="lineno"> 3713 </span>    Text -&gt;
+<span class="lineno"> 3714 </span>    -- | Expansion for the new typedef
+<span class="lineno"> 3715 </span>    Schema -&gt;
+<span class="lineno"> 3716 </span>    -- | Return just the updated state.
+<span class="lineno"> 3717 </span>    --   FUTURE: avoid also returning a pointless unit. For now,
+<span class="lineno"> 3718 </span>    --   attempting that breaks both our machinery and the caller's
+<span class="lineno"> 3719 </span>    --   and creates complications.
+<span class="lineno"> 3720 </span>    FullResult ()
+<span class="lineno"> 3721 </span><span class="decl"><span class="istickedoff">checkTypedef ppopts lc incr name schema = do</span>
+<span class="lineno"> 3722 </span><span class="spaces">    </span><span class="istickedoff">let check = do</span>
+<span class="lineno"> 3723 </span><span class="spaces">          </span><span class="istickedoff">ty &lt;- case schema of</span>
+<span class="lineno"> 3724 </span><span class="spaces">                </span><span class="istickedoff">Forall [] ty -&gt; pure ty</span>
+<span class="lineno"> 3725 </span><span class="spaces">                </span><span class="istickedoff">Forall _ ty -&gt; <span class="nottickedoff">do</span></span>
+<span class="lineno"> 3726 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">let pos = Pos.getPos ty</span></span>
+<span class="lineno"> 3727 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">let name' = PP.pretty name</span></span>
+<span class="lineno"> 3728 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">recordError pos $ &quot;Expansion of typedef&quot; &lt;+&gt; name' &lt;+&gt;</span></span>
+<span class="lineno"> 3729 </span><span class="spaces">                                      </span><span class="istickedoff"><span class="nottickedoff">&quot; may not be polymorphic&quot;</span></span>
+<span class="lineno"> 3730 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">makeErrorTyVar pos</span></span>
+<span class="lineno"> 3731 </span><span class="spaces">          </span><span class="istickedoff">ty' &lt;- checkType kindStar ty</span>
+<span class="lineno"> 3732 </span><span class="spaces">          </span><span class="istickedoff">tyenv &lt;- getTyEnv</span>
+<span class="lineno"> 3733 </span><span class="spaces">          </span><span class="istickedoff">case ScopedMap.lookup name tyenv of</span>
+<span class="lineno"> 3734 </span><span class="spaces">              </span><span class="istickedoff">Nothing -&gt; do</span>
+<span class="lineno"> 3735 </span><span class="spaces">                  </span><span class="istickedoff">addTypedef name ty' lc</span>
+<span class="lineno"> 3736 </span><span class="spaces">                  </span><span class="istickedoff">pure ()</span>
+<span class="lineno"> 3737 </span><span class="spaces">              </span><span class="istickedoff">Just (_lc, _expansion) -&gt; <span class="nottickedoff">do</span></span>
+<span class="lineno"> 3738 </span><span class="spaces">                  </span><span class="istickedoff"><span class="nottickedoff">let pos = Pos.getPos ty</span></span>
+<span class="lineno"> 3739 </span><span class="spaces">                  </span><span class="istickedoff"><span class="nottickedoff">let name' = PP.pretty name</span></span>
+<span class="lineno"> 3740 </span><span class="spaces">                  </span><span class="istickedoff"><span class="nottickedoff">recordError pos $ &quot;Redefinition of type&quot; &lt;+&gt; name'</span></span>
+<span class="lineno"> 3741 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 3742 </span><span class="spaces">    </span><span class="istickedoff">let avail = Set.fromList $ case lc of</span>
+<span class="lineno"> 3743 </span><span class="spaces">            </span><span class="istickedoff">Current -&gt; <span class="nottickedoff">[Current]</span></span>
+<span class="lineno"> 3744 </span><span class="spaces">            </span><span class="istickedoff">WarnDeprecated -&gt; [Current, WarnDeprecated]</span>
+<span class="lineno"> 3745 </span><span class="spaces">            </span><span class="istickedoff">HideDeprecated -&gt; <span class="nottickedoff">[Current, WarnDeprecated, HideDeprecated]</span></span>
+<span class="lineno"> 3746 </span><span class="spaces">            </span><span class="istickedoff">Experimental -&gt; <span class="nottickedoff">[Current, Experimental]</span></span>
+<span class="lineno"> 3747 </span><span class="spaces">    </span><span class="istickedoff">runTI <span class="nottickedoff">ppopts</span> avail incr check</span></span>
+<span class="lineno"> 3748 </span>
+<span class="lineno"> 3749 </span>-- | Add an abstract type to the environment, as used when constructing
+<span class="lineno"> 3750 </span>--   the builtin types table. (This is an external interface.)
+<span class="lineno"> 3751 </span>--
+<span class="lineno"> 3752 </span>addAbstractType :: Text -&gt; PrimitiveLifecycle -&gt; Kind -&gt; TCIncremental -&gt; TCIncremental
+<span class="lineno"> 3753 </span><span class="decl"><span class="istickedoff">addAbstractType name lc kind incr =</span>
+<span class="lineno"> 3754 </span><span class="spaces">    </span><span class="istickedoff">let tyenv = tciTyEnv incr in</span>
+<span class="lineno"> 3755 </span><span class="spaces">    </span><span class="istickedoff">case ScopedMap.lookup name tyenv of</span>
+<span class="lineno"> 3756 </span><span class="spaces">        </span><span class="istickedoff">Nothing -&gt;</span>
+<span class="lineno"> 3757 </span><span class="spaces">            </span><span class="istickedoff">let tyenv' = ScopedMap.insert name (lc, AbstractType kind) tyenv in</span>
+<span class="lineno"> 3758 </span><span class="spaces">            </span><span class="istickedoff">incr { tciTyEnv = tyenv' }</span>
+<span class="lineno"> 3759 </span><span class="spaces">        </span><span class="istickedoff">Just _ -&gt;</span>
+<span class="lineno"> 3760 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">panic &quot;addAbstractType&quot; [</span></span>
+<span class="lineno"> 3761 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">&quot;Type &quot; &lt;&gt; name &lt;&gt; &quot; already exists!&quot;</span></span>
+<span class="lineno"> 3762 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">]</span></span></span>
+<span class="lineno"> 3763 </span>
+<span class="lineno"> 3764 </span>-- | Check a schema (type) pattern as used by @:search@. (This is an
+<span class="lineno"> 3765 </span>--   external interface.)
+<span class="lineno"> 3766 </span>--
+<span class="lineno"> 3767 </span>--   The first two arguments are the starting variable and typedef
+<span class="lineno"> 3768 </span>--   environments to use. The third argument is the pattern.
+<span class="lineno"> 3769 </span>--
+<span class="lineno"> 3770 </span>--   Returns a possibly updated pattern.
+<span class="lineno"> 3771 </span>--
+<span class="lineno"> 3772 </span>--   Otherwise read-only, so does not return a new TCIncremental.
+<span class="lineno"> 3773 </span>--
+<span class="lineno"> 3774 </span>checkSchemaPattern ::
+<span class="lineno"> 3775 </span>      Set PrimitiveLifecycle -&gt;
+<span class="lineno"> 3776 </span>      TCIncremental -&gt;
+<span class="lineno"> 3777 </span>      SchemaPattern -&gt;
+<span class="lineno"> 3778 </span>      PartResult SchemaPattern
+<span class="lineno"> 3779 </span><span class="decl"><span class="istickedoff">checkSchemaPattern _avail _incr pat =</span>
+<span class="lineno"> 3780 </span><span class="spaces">    </span><span class="istickedoff">-- For the time being, do nothing -- we specifically don't want it</span>
+<span class="lineno"> 3781 </span><span class="spaces">    </span><span class="istickedoff">-- to reject unbound/free type variables (see Search.hs for a</span>
+<span class="lineno"> 3782 </span><span class="spaces">    </span><span class="istickedoff">-- discussion of why) or underapplied type constructors, so the</span>
+<span class="lineno"> 3783 </span><span class="spaces">    </span><span class="istickedoff">-- only check in checkType that makes sense to apply is the one</span>
+<span class="lineno"> 3784 </span><span class="spaces">    </span><span class="istickedoff">-- for _overapplied_ type constructors, and that is not critical:</span>
+<span class="lineno"> 3785 </span><span class="spaces">    </span><span class="istickedoff">-- an overapplied type constructor will never match anything</span>
+<span class="lineno"> 3786 </span><span class="spaces">    </span><span class="istickedoff">-- valid.</span>
+<span class="lineno"> 3787 </span><span class="spaces">    </span><span class="istickedoff">--</span>
+<span class="lineno"> 3788 </span><span class="spaces">    </span><span class="istickedoff">-- However, we'd like to reject patterns like &quot;Int Int&quot;</span>
+<span class="lineno"> 3789 </span><span class="spaces">    </span><span class="istickedoff">-- eventually (FUTURE), so we want to keep this hook and keep</span>
+<span class="lineno"> 3790 </span><span class="spaces">    </span><span class="istickedoff">-- knowledge of its internals private here even though for now</span>
+<span class="lineno"> 3791 </span><span class="spaces">    </span><span class="istickedoff">-- it's a nop.</span>
+<span class="lineno"> 3792 </span><span class="spaces">    </span><span class="istickedoff">--</span>
+<span class="lineno"> 3793 </span><span class="spaces">    </span><span class="istickedoff">([], pat)</span></span>
+<span class="lineno"> 3794 </span>
+<span class="lineno"> 3795 </span>-- | Do an extra push on the environment that we don't intend to ever
+<span class="lineno"> 3796 </span>--   pop. We do this after loading the builtins, so they live in their
+<span class="lineno"> 3797 </span>--   own scope relative to user vars. This materially improves the
+<span class="lineno"> 3798 </span>--   :env output, and also maybe makes things slightly faster because
+<span class="lineno"> 3799 </span>--   we aren't updating the maps that include all the builtins.
+<span class="lineno"> 3800 </span>--
+<span class="lineno"> 3801 </span>--   Take the opportunity to reset the unification var counter, after
+<span class="lineno"> 3802 </span>--   crosschecking that there are no outstanding unification vars.
+<span class="lineno"> 3803 </span>freezeBuiltins :: TCIncremental -&gt; TCIncremental
+<span class="lineno"> 3804 </span><span class="decl"><span class="istickedoff">freezeBuiltins incr =</span>
+<span class="lineno"> 3805 </span><span class="spaces">    </span><span class="istickedoff">let varEnv = tciVarEnv incr</span>
+<span class="lineno"> 3806 </span><span class="spaces">        </span><span class="istickedoff">tyEnv = tciTyEnv incr</span>
+<span class="lineno"> 3807 </span><span class="spaces">        </span><span class="istickedoff">uni = Map.union (unifyVars varEnv) (unifyVars tyEnv)</span>
+<span class="lineno"> 3808 </span><span class="spaces">        </span><span class="istickedoff">varEnv' = ScopedMap.push varEnv</span>
+<span class="lineno"> 3809 </span><span class="spaces">        </span><span class="istickedoff">tyEnv' = ScopedMap.push tyEnv</span>
+<span class="lineno"> 3810 </span><span class="spaces">    </span><span class="istickedoff">in</span>
+<span class="lineno"> 3811 </span><span class="spaces">    </span><span class="istickedoff">if <span class="tickonlytrue">Map.null uni</span> then</span>
+<span class="lineno"> 3812 </span><span class="spaces">        </span><span class="istickedoff">incr { tciVarEnv = varEnv',tciTyEnv = tyEnv', tciNextTypeIndex = 0 }</span>
+<span class="lineno"> 3813 </span><span class="spaces">    </span><span class="istickedoff">else</span>
+<span class="lineno"> 3814 </span><span class="spaces">        </span><span class="istickedoff">-- This runs at startup time so the default print options are ok</span>
+<span class="lineno"> 3815 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">let ppopts = PPS.defaultOpts in</span></span>
+<span class="lineno"> 3816 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">let once (ix, prov) =</span></span>
+<span class="lineno"> 3817 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">&quot;   &quot; &lt;&gt; ppType ppopts (TyUnifyVar prov ix)</span></span>
+<span class="lineno"> 3818 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">uni' = map once (Map.toList uni)</span></span>
+<span class="lineno"> 3819 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">heading = &quot;Loose/leftover unification vars from builtins:&quot;</span></span>
+<span class="lineno"> 3820 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">msg = heading : uni'</span></span>
+<span class="lineno"> 3821 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">in</span></span>
+<span class="lineno"> 3822 </span><span class="spaces">        </span><span class="istickedoff"><span class="nottickedoff">panic &quot;freezeBuiltins&quot; msg</span></span></span>
+<span class="lineno"> 3823 </span>
+<span class="lineno"> 3824 </span>-- | Return the contents of the environment in an interrogable form
+<span class="lineno"> 3825 </span>--   for user-facing use like :env.
+<span class="lineno"> 3826 </span>--
+<span class="lineno"> 3827 </span>--   For now, we'll just return the internal maps. FUTURE: we could
+<span class="lineno"> 3828 </span>--   filter by visibility here instead. Also FUTURE: this is the
+<span class="lineno"> 3829 </span>--   place to do it if we want to do something special with loose
+<span class="lineno"> 3830 </span>--   unresolved unification vars so they print more helpfully in
+<span class="lineno"> 3831 </span>--   the REPL commands.
+<span class="lineno"> 3832 </span>--
+<span class="lineno"> 3833 </span>--   `browse` is, specifically, used by:
+<span class="lineno"> 3834 </span>--
+<span class="lineno"> 3835 </span>--   * @:search@
+<span class="lineno"> 3836 </span>--   * @:env@ and @:tenv@
+<span class="lineno"> 3837 </span>--   * variable and type name completion
+<span class="lineno"> 3838 </span>--
+<span class="lineno"> 3839 </span>browse ::
+<span class="lineno"> 3840 </span>    TCIncremental -&gt;
+<span class="lineno"> 3841 </span>    (VarEnv, TyEnv)
+<span class="lineno"> 3842 </span><span class="decl"><span class="istickedoff">browse incr =</span>
+<span class="lineno"> 3843 </span><span class="spaces">    </span><span class="istickedoff">(tciVarEnv incr, <span class="nottickedoff">tciTyEnv incr</span>)</span></span>
+<span class="lineno"> 3844 </span>
+<span class="lineno"> 3845 </span>-- | Get all the type names (both typedefs and abstract types) in scope.
+<span class="lineno"> 3846 </span>--
+<span class="lineno"> 3847 </span>--   This is used by @:search@.
+<span class="lineno"> 3848 </span>--
+<span class="lineno"> 3849 </span>getBoundTypenames :: TCIncremental -&gt; Set Text
+<span class="lineno"> 3850 </span><span class="decl"><span class="istickedoff">getBoundTypenames incr = ScopedMap.allKeysSet $ tciTyEnv incr</span></span>
+<span class="lineno"> 3851 </span>
+<span class="lineno"> 3852 </span>-- | Look up a (variable) name in the value typing environment.
+<span class="lineno"> 3853 </span>--
+<span class="lineno"> 3854 </span>--   This is used by the interpreter's @main@ handling. Note that
+<span class="lineno"> 3855 </span>--   @:type@ does not come here; it reads a whole expression and the
+<span class="lineno"> 3856 </span>--   loader entrypoint for that returns the type out.
+<span class="lineno"> 3857 </span>--
+<span class="lineno"> 3858 </span>lookupValue ::
+<span class="lineno"> 3859 </span>    Text -&gt;
+<span class="lineno"> 3860 </span>    TCIncremental -&gt;
+<span class="lineno"> 3861 </span>    Maybe (Pos, PrimitiveLifecycle, Rebindable, Schema)
+<span class="lineno"> 3862 </span><span class="decl"><span class="istickedoff">lookupValue x incr =</span>
+<span class="lineno"> 3863 </span><span class="spaces">    </span><span class="istickedoff">ScopedMap.lookup x $ tciVarEnv incr</span></span>
+<span class="lineno"> 3864 </span>
+<span class="lineno"> 3865 </span>
+<span class="lineno"> 3866 </span>{-
+<span class="lineno"> 3867 </span>Note [-Wincomplete-uni-patterns and irrefutable patterns]
+<span class="lineno"> 3868 </span>~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+<span class="lineno"> 3869 </span>Various parts of SAW use irrefutable patterns in functions that assume that
+<span class="lineno"> 3870 </span>their arguments have particular shapes. For example, inferDecl in this module
+<span class="lineno"> 3871 </span>matches on ~[(e1,s)] with an irrefutable pattern because it assumes the
+<span class="lineno"> 3872 </span>invariant that the list will have exactly one element. This lets inferDecl be
+<span class="lineno"> 3873 </span>slightly lazier when evaluated.
+<span class="lineno"> 3874 </span>
+<span class="lineno"> 3875 </span>Unfortunately, this use of irrefutable patterns is at odds with the
+<span class="lineno"> 3876 </span>-Wincomplete-uni-patterns warning. At present, -Wincomplete-uni-patterns will
+<span class="lineno"> 3877 </span>produce a warning for any irrefutable pattern that does not cover all possible
+<span class="lineno"> 3878 </span>data constructors. While we could rewrite functions like `inferDecl` to
+<span class="lineno"> 3879 </span>explicitly provide a fall-through case, that would change its strictness
+<span class="lineno"> 3880 </span>properties. As a result, we simply disable -Wincomplete-uni-patterns warnings
+<span class="lineno"> 3881 </span>in each part of SAW that uses irrefutable patterns.
+<span class="lineno"> 3882 </span>
+<span class="lineno"> 3883 </span>Arguably, -Wincomplete-uni-patterns shouldn't be producing warnings for
+<span class="lineno"> 3884 </span>irrefutable patterns at all. GHC issue #14800
+<span class="lineno"> 3885 </span>(https://gitlab.haskell.org/ghc/ghc/-/issues/14800) proposes this idea.
+<span class="lineno"> 3886 </span>If that issue is fixed in the future, we may want to reconsider whether we want
+<span class="lineno"> 3887 </span>to disable -Wincomplete-uni-patterns.
+<span class="lineno"> 3888 </span>-}
 
 </pre>
 </body>
