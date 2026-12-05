@@ -3575,44 +3575,44 @@ data Primitive
 -- probably be moved here at some point.
 primTypes :: [PrimType]
 primTypes =
-  [ abstype "BisimTheorem" Experimental
-  , abstype "CryptolModule" Current
-  , abstype "FunctionProfile" Experimental
-  , abstype "FunctionSkeleton" Experimental
-  , abstype "Ghost" Current
-  , abstype' "JVMSetup" SS.kindStarToStar Current
-  , abstype "JVMValue" Current
-  , abstype "JavaClass" Current
-  , abstype "JavaType" Current
-  , abstype' "LLVMSetup" SS.kindStarToStar Current
-  , abstype "LLVMModule" Current
-  , abstype "LLVMType" Current
-  , abstype' "MIRSetup" SS.kindStarToStar Current
-  , abstype "MIRAdt" Current
-  , abstype "MIRModule" Current
-  , abstype "MIRType" Current
-  , abstype "MIRValue" Current
-  , abstype "ModuleSkeleton" Experimental
-  , abstype "ProofResult" Current
-  , abstype "SatResult" Current
-  , abstype "LLVMValue" Current
-  , abstype "Simpset" Current
-  , abstype "SkeletonState" Experimental
-  , abstype "Theorem" Current
-  , abstype "YosysSequential" Experimental
-  , abstype "YosysTheorem" Experimental
+  [ abstype "BisimTheorem"                              Experimental
+  , abstype "CryptolModule"                             Current
+  , abstype "FunctionProfile"                           Experimental
+  , abstype "FunctionSkeleton"                          Experimental
+  , abstype "Ghost"                                     Current
+  , abstype' "JVMSetup"         SS.kindStarToStar       Current
+  , abstype "JVMValue"                                  Current
+  , abstype "JavaClass"                                 Current
+  , abstype "JavaType"                                  Current
+  , abstype' "LLVMSetup"        SS.kindStarToStar       Current
+  , abstype "LLVMModule"                                Current
+  , abstype "LLVMType"                                  Current
+  , abstype' "MIRSetup"         SS.kindStarToStar       Current
+  , abstype "MIRAdt"                                    Current
+  , abstype "MIRModule"                                 Current
+  , abstype "MIRType"                                   Current
+  , abstype "MIRValue"                                  Current
+  , abstype "ModuleSkeleton"                            Experimental
+  , abstype "ProofResult"                               Current
+  , abstype "SatResult"                                 Current
+  , abstype "LLVMValue"                                 Current
+  , abstype "Simpset"                                   Current
+  , abstype "SkeletonState"                             Experimental
+  , abstype "Theorem"                                   Current
+  , abstype "YosysSequential"                           Experimental
+  , abstype "YosysTheorem"                              Experimental
   -- These two should be hidden by default in 1.7. "CrucibleSetup"
   -- should be here as well, and also hidden by default in 1.7, but is
   -- kind * -> * and doesn't currently work as a typedef. The handling
   -- is via special-case code in the typechecker :-(
-  , typedef "SetupValue" "LLVMValue" WarnDeprecated
-  , typedef "CrucibleMethodSpec" "LLVMSpec" WarnDeprecated
+  , typedef "SetupValue"                "LLVMValue"     WarnDeprecated
+  , typedef "CrucibleMethodSpec"        "LLVMSpec"      WarnDeprecated
   -- JVMMethodSpec will start warning in 1.7 and should be hidden by
   -- default in 1.8. Unfortunately it got overlooked when we did the
   -- others.
-  , typedef "JVMMethodSpec" "JVMSpec" WarnDeprecated
-  , abstype "__DEPRECATED_ABSTRACT__" HideDeprecated
-  , typedef "__DEPRECATED_TYPEDEF__" "Int" HideDeprecated
+  , typedef "JVMMethodSpec"             "JVMSpec"       WarnDeprecated
+  , abstype "__DEPRECATED_ABSTRACT__"                   HideDeprecated
+  , typedef "__DEPRECATED_TYPEDEF__"    "Int"           HideDeprecated
   ]
   where
     -- abstract type of arbitrary kind
