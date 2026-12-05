@@ -3547,12 +3547,12 @@ do_write_isabelle_cryptol_modules inmods sources outdir =
 
 data PrimNamedType
   = PrimAbstractType SS.Kind
-  | PrimConcreteType Text
+  | PrimTypedef Text
 
 data PrimType = PrimType {
     ptName :: Text,
-    ptLife :: PrimitiveLifecycle,
-    ptType :: PrimNamedType
+    ptType :: PrimNamedType,
+    ptLife :: PrimitiveLifecycle
     -- FUTURE: add doc strings for these?
 }
 
@@ -3580,14 +3580,14 @@ primTypes =
   , abstype "FunctionProfile" Experimental
   , abstype "FunctionSkeleton" Experimental
   , abstype "Ghost" Current
-  , abstype' SS.kindStarToStar "JVMSetup" Current
+  , abstype' "JVMSetup" SS.kindStarToStar Current
   , abstype "JVMValue" Current
   , abstype "JavaClass" Current
   , abstype "JavaType" Current
-  , abstype' SS.kindStarToStar "LLVMSetup" Current
+  , abstype' "LLVMSetup" SS.kindStarToStar Current
   , abstype "LLVMModule" Current
   , abstype "LLVMType" Current
-  , abstype' SS.kindStarToStar "MIRSetup" Current
+  , abstype' "MIRSetup" SS.kindStarToStar Current
   , abstype "MIRAdt" Current
   , abstype "MIRModule" Current
   , abstype "MIRType" Current
@@ -3605,34 +3605,34 @@ primTypes =
   -- should be here as well, and also hidden by default in 1.7, but is
   -- kind * -> * and doesn't currently work as a typedef. The handling
   -- is via special-case code in the typechecker :-(
-  , conctype "SetupValue" "LLVMValue" WarnDeprecated
-  , conctype "CrucibleMethodSpec" "LLVMSpec" WarnDeprecated
+  , typedef "SetupValue" "LLVMValue" WarnDeprecated
+  , typedef "CrucibleMethodSpec" "LLVMSpec" WarnDeprecated
   -- JVMMethodSpec will start warning in 1.7 and should be hidden by
   -- default in 1.8. Unfortunately it got overlooked when we did the
   -- others.
-  , conctype "JVMMethodSpec" "JVMSpec" WarnDeprecated
+  , typedef "JVMMethodSpec" "JVMSpec" WarnDeprecated
   , abstype "__DEPRECATED_ABSTRACT__" HideDeprecated
-  , conctype "__DEPRECATED_TYPEDEF__" "Int" HideDeprecated
+  , typedef "__DEPRECATED_TYPEDEF__" "Int" HideDeprecated
   ]
   where
     -- abstract type of arbitrary kind
-    abstype' :: SS.Kind -> Text -> PrimitiveLifecycle -> PrimType
-    abstype' kind name lc = PrimType {
+    abstype' :: Text -> SS.Kind -> PrimitiveLifecycle -> PrimType
+    abstype' name kind lc = PrimType {
         ptName = name,
-        ptLife = lc,
-        ptType = PrimAbstractType kind
+        ptType = PrimAbstractType kind,
+        ptLife = lc
     }
 
     -- abstract type of kind *
     abstype :: Text -> PrimitiveLifecycle -> PrimType
-    abstype name lc = abstype' SS.kindStar name lc
+    abstype name lc = abstype' name SS.kindStar lc
 
-    -- concrete type
-    conctype :: Text -> Text -> PrimitiveLifecycle -> PrimType
-    conctype name tystr lc = PrimType {
+    -- typedef (concrete type)
+    typedef :: Text -> Text -> PrimitiveLifecycle -> PrimType
+    typedef name tystr lc = PrimType {
         ptName = name,
-        ptLife = lc,
-        ptType = PrimConcreteType tystr
+        ptType = PrimTypedef tystr,
+        ptLife = lc
     }
 
 --
@@ -8780,11 +8780,11 @@ primEnviron opts bic cenv =
                 let name = ptName pt
                     lc = ptLife pt
                     abstract kind = addAbstractType name lc kind tcenv
-                    concrete tystr = Loader.readTypedefPure lc tcenv name tystr
+                    typedef tystr = Loader.readTypedefPure lc tcenv name tystr
                 in
                 case ptType pt of
                     PrimAbstractType kind -> abstract kind
-                    PrimConcreteType tystr -> concrete tystr
+                    PrimTypedef tystr -> typedef tystr
           in
           foldl insert initialTCIncremental primTypes
     in
