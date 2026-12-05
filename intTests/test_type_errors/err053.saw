@@ -1,8 +1,8 @@
-// Make sure deprecated types are hidden by default, and test
+// Make sure deprecated abstract types are hidden by default, and test
 // the associated message.
 //
-// This can be anything deprecated; if you need to change it because
-// the thing I picked finally gets removed, just update the reference
-// file accordingly.
+// This can be any deprecated abstract type; eventually we added a
+// dedicated one for the test. See also err076 that checks deprecated
+// typedefs.
 
-typedef t = __DEPRECATED__;
+typedef t = __DEPRECATED_ABSTRACT__;

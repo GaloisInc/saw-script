@@ -3611,7 +3611,8 @@ primTypes =
   -- default in 1.8. Unfortunately it got overlooked when we did the
   -- others.
   , conctype "JVMMethodSpec" "JVMSpec" WarnDeprecated
-  , abstype "__DEPRECATED__" HideDeprecated
+  , abstype "__DEPRECATED_ABSTRACT__" HideDeprecated
+  , conctype "__DEPRECATED_TYPEDEF__" "Int" HideDeprecated
   ]
   where
     -- abstract type of arbitrary kind
