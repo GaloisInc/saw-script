@@ -3566,12 +3566,12 @@ span.spaces    { background: white }
 <span class="lineno"> 3547 </span>
 <span class="lineno"> 3548 </span>data PrimNamedType
 <span class="lineno"> 3549 </span>  = PrimAbstractType SS.Kind
-<span class="lineno"> 3550 </span>  | PrimConcreteType Text
+<span class="lineno"> 3550 </span>  | PrimTypedef Text
 <span class="lineno"> 3551 </span>
 <span class="lineno"> 3552 </span>data PrimType = PrimType {
 <span class="lineno"> 3553 </span>    <span class="istickedoff"><span class="decl"><span class="istickedoff">ptName</span></span></span> :: Text,
-<span class="lineno"> 3554 </span>    <span class="istickedoff"><span class="decl"><span class="istickedoff">ptLife</span></span></span> :: PrimitiveLifecycle,
-<span class="lineno"> 3555 </span>    <span class="istickedoff"><span class="decl"><span class="istickedoff">ptType</span></span></span> :: PrimNamedType
+<span class="lineno"> 3554 </span>    <span class="istickedoff"><span class="decl"><span class="istickedoff">ptType</span></span></span> :: PrimNamedType,
+<span class="lineno"> 3555 </span>    <span class="istickedoff"><span class="decl"><span class="istickedoff">ptLife</span></span></span> :: PrimitiveLifecycle
 <span class="lineno"> 3556 </span>    -- FUTURE: add doc strings for these?
 <span class="lineno"> 3557 </span>}
 <span class="lineno"> 3558 </span>
@@ -3594,64 +3594,64 @@ span.spaces    { background: white }
 <span class="lineno"> 3575 </span>-- probably be moved here at some point.
 <span class="lineno"> 3576 </span>primTypes :: [PrimType]
 <span class="lineno"> 3577 </span><span class="decl"><span class="istickedoff">primTypes =</span>
-<span class="lineno"> 3578 </span><span class="spaces">  </span><span class="istickedoff">[ abstype &quot;BisimTheorem&quot; Experimental</span>
-<span class="lineno"> 3579 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;CryptolModule&quot; Current</span>
-<span class="lineno"> 3580 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;FunctionProfile&quot; Experimental</span>
-<span class="lineno"> 3581 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;FunctionSkeleton&quot; Experimental</span>
-<span class="lineno"> 3582 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;Ghost&quot; Current</span>
-<span class="lineno"> 3583 </span><span class="spaces">  </span><span class="istickedoff">, abstype' SS.kindStarToStar &quot;JVMSetup&quot; Current</span>
-<span class="lineno"> 3584 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;JVMValue&quot; Current</span>
-<span class="lineno"> 3585 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;JavaClass&quot; Current</span>
-<span class="lineno"> 3586 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;JavaType&quot; Current</span>
-<span class="lineno"> 3587 </span><span class="spaces">  </span><span class="istickedoff">, abstype' SS.kindStarToStar &quot;LLVMSetup&quot; Current</span>
-<span class="lineno"> 3588 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;LLVMModule&quot; Current</span>
-<span class="lineno"> 3589 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;LLVMType&quot; Current</span>
-<span class="lineno"> 3590 </span><span class="spaces">  </span><span class="istickedoff">, abstype' SS.kindStarToStar &quot;MIRSetup&quot; Current</span>
-<span class="lineno"> 3591 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;MIRAdt&quot; Current</span>
-<span class="lineno"> 3592 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;MIRModule&quot; Current</span>
-<span class="lineno"> 3593 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;MIRType&quot; Current</span>
-<span class="lineno"> 3594 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;MIRValue&quot; Current</span>
-<span class="lineno"> 3595 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;ModuleSkeleton&quot; Experimental</span>
-<span class="lineno"> 3596 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;ProofResult&quot; Current</span>
-<span class="lineno"> 3597 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;SatResult&quot; Current</span>
-<span class="lineno"> 3598 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;LLVMValue&quot; Current</span>
-<span class="lineno"> 3599 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;Simpset&quot; Current</span>
-<span class="lineno"> 3600 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;SkeletonState&quot; Experimental</span>
-<span class="lineno"> 3601 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;Theorem&quot; Current</span>
-<span class="lineno"> 3602 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;YosysSequential&quot; Experimental</span>
-<span class="lineno"> 3603 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;YosysTheorem&quot; Experimental</span>
+<span class="lineno"> 3578 </span><span class="spaces">  </span><span class="istickedoff">[ abstype &quot;BisimTheorem&quot;                              Experimental</span>
+<span class="lineno"> 3579 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;CryptolModule&quot;                             Current</span>
+<span class="lineno"> 3580 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;FunctionProfile&quot;                           Experimental</span>
+<span class="lineno"> 3581 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;FunctionSkeleton&quot;                          Experimental</span>
+<span class="lineno"> 3582 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;Ghost&quot;                                     Current</span>
+<span class="lineno"> 3583 </span><span class="spaces">  </span><span class="istickedoff">, abstype' &quot;JVMSetup&quot;         SS.kindStarToStar       Current</span>
+<span class="lineno"> 3584 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;JVMValue&quot;                                  Current</span>
+<span class="lineno"> 3585 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;JavaClass&quot;                                 Current</span>
+<span class="lineno"> 3586 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;JavaType&quot;                                  Current</span>
+<span class="lineno"> 3587 </span><span class="spaces">  </span><span class="istickedoff">, abstype' &quot;LLVMSetup&quot;        SS.kindStarToStar       Current</span>
+<span class="lineno"> 3588 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;LLVMModule&quot;                                Current</span>
+<span class="lineno"> 3589 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;LLVMType&quot;                                  Current</span>
+<span class="lineno"> 3590 </span><span class="spaces">  </span><span class="istickedoff">, abstype' &quot;MIRSetup&quot;         SS.kindStarToStar       Current</span>
+<span class="lineno"> 3591 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;MIRAdt&quot;                                    Current</span>
+<span class="lineno"> 3592 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;MIRModule&quot;                                 Current</span>
+<span class="lineno"> 3593 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;MIRType&quot;                                   Current</span>
+<span class="lineno"> 3594 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;MIRValue&quot;                                  Current</span>
+<span class="lineno"> 3595 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;ModuleSkeleton&quot;                            Experimental</span>
+<span class="lineno"> 3596 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;ProofResult&quot;                               Current</span>
+<span class="lineno"> 3597 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;SatResult&quot;                                 Current</span>
+<span class="lineno"> 3598 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;LLVMValue&quot;                                 Current</span>
+<span class="lineno"> 3599 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;Simpset&quot;                                   Current</span>
+<span class="lineno"> 3600 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;SkeletonState&quot;                             Experimental</span>
+<span class="lineno"> 3601 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;Theorem&quot;                                   Current</span>
+<span class="lineno"> 3602 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;YosysSequential&quot;                           Experimental</span>
+<span class="lineno"> 3603 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;YosysTheorem&quot;                              Experimental</span>
 <span class="lineno"> 3604 </span><span class="spaces">  </span><span class="istickedoff">-- These two should be hidden by default in 1.7. &quot;CrucibleSetup&quot;</span>
 <span class="lineno"> 3605 </span><span class="spaces">  </span><span class="istickedoff">-- should be here as well, and also hidden by default in 1.7, but is</span>
 <span class="lineno"> 3606 </span><span class="spaces">  </span><span class="istickedoff">-- kind * -&gt; * and doesn't currently work as a typedef. The handling</span>
 <span class="lineno"> 3607 </span><span class="spaces">  </span><span class="istickedoff">-- is via special-case code in the typechecker :-(</span>
-<span class="lineno"> 3608 </span><span class="spaces">  </span><span class="istickedoff">, conctype &quot;SetupValue&quot; &quot;LLVMValue&quot; WarnDeprecated</span>
-<span class="lineno"> 3609 </span><span class="spaces">  </span><span class="istickedoff">, conctype &quot;CrucibleMethodSpec&quot; &quot;LLVMSpec&quot; <span class="nottickedoff">WarnDeprecated</span></span>
+<span class="lineno"> 3608 </span><span class="spaces">  </span><span class="istickedoff">, typedef &quot;SetupValue&quot;                &quot;LLVMValue&quot;     WarnDeprecated</span>
+<span class="lineno"> 3609 </span><span class="spaces">  </span><span class="istickedoff">, typedef &quot;CrucibleMethodSpec&quot;        &quot;LLVMSpec&quot;      <span class="nottickedoff">WarnDeprecated</span></span>
 <span class="lineno"> 3610 </span><span class="spaces">  </span><span class="istickedoff">-- JVMMethodSpec will start warning in 1.7 and should be hidden by</span>
 <span class="lineno"> 3611 </span><span class="spaces">  </span><span class="istickedoff">-- default in 1.8. Unfortunately it got overlooked when we did the</span>
 <span class="lineno"> 3612 </span><span class="spaces">  </span><span class="istickedoff">-- others.</span>
-<span class="lineno"> 3613 </span><span class="spaces">  </span><span class="istickedoff">, conctype &quot;JVMMethodSpec&quot; &quot;JVMSpec&quot; <span class="nottickedoff">WarnDeprecated</span></span>
-<span class="lineno"> 3614 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;__DEPRECATED_ABSTRACT__&quot; HideDeprecated</span>
-<span class="lineno"> 3615 </span><span class="spaces">  </span><span class="istickedoff">, conctype &quot;__DEPRECATED_TYPEDEF__&quot; &quot;Int&quot; HideDeprecated</span>
+<span class="lineno"> 3613 </span><span class="spaces">  </span><span class="istickedoff">, typedef &quot;JVMMethodSpec&quot;             &quot;JVMSpec&quot;       <span class="nottickedoff">WarnDeprecated</span></span>
+<span class="lineno"> 3614 </span><span class="spaces">  </span><span class="istickedoff">, abstype &quot;__DEPRECATED_ABSTRACT__&quot;                   HideDeprecated</span>
+<span class="lineno"> 3615 </span><span class="spaces">  </span><span class="istickedoff">, typedef &quot;__DEPRECATED_TYPEDEF__&quot;    &quot;Int&quot;           HideDeprecated</span>
 <span class="lineno"> 3616 </span><span class="spaces">  </span><span class="istickedoff">]</span>
 <span class="lineno"> 3617 </span><span class="spaces">  </span><span class="istickedoff">where</span>
 <span class="lineno"> 3618 </span><span class="spaces">    </span><span class="istickedoff">-- abstract type of arbitrary kind</span>
-<span class="lineno"> 3619 </span><span class="spaces">    </span><span class="istickedoff">abstype' :: SS.Kind -&gt; Text -&gt; PrimitiveLifecycle -&gt; PrimType</span>
-<span class="lineno"> 3620 </span><span class="spaces">    </span><span class="istickedoff">abstype' kind name lc = PrimType {</span>
+<span class="lineno"> 3619 </span><span class="spaces">    </span><span class="istickedoff">abstype' :: Text -&gt; SS.Kind -&gt; PrimitiveLifecycle -&gt; PrimType</span>
+<span class="lineno"> 3620 </span><span class="spaces">    </span><span class="istickedoff">abstype' name kind lc = PrimType {</span>
 <span class="lineno"> 3621 </span><span class="spaces">        </span><span class="istickedoff">ptName = name,</span>
-<span class="lineno"> 3622 </span><span class="spaces">        </span><span class="istickedoff">ptLife = lc,</span>
-<span class="lineno"> 3623 </span><span class="spaces">        </span><span class="istickedoff">ptType = PrimAbstractType kind</span>
+<span class="lineno"> 3622 </span><span class="spaces">        </span><span class="istickedoff">ptType = PrimAbstractType kind,</span>
+<span class="lineno"> 3623 </span><span class="spaces">        </span><span class="istickedoff">ptLife = lc</span>
 <span class="lineno"> 3624 </span><span class="spaces">    </span><span class="istickedoff">}</span>
 <span class="lineno"> 3625 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno"> 3626 </span><span class="spaces">    </span><span class="istickedoff">-- abstract type of kind *</span>
 <span class="lineno"> 3627 </span><span class="spaces">    </span><span class="istickedoff">abstype :: Text -&gt; PrimitiveLifecycle -&gt; PrimType</span>
-<span class="lineno"> 3628 </span><span class="spaces">    </span><span class="istickedoff">abstype name lc = abstype' SS.kindStar name lc</span>
+<span class="lineno"> 3628 </span><span class="spaces">    </span><span class="istickedoff">abstype name lc = abstype' name SS.kindStar lc</span>
 <span class="lineno"> 3629 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 3630 </span><span class="spaces">    </span><span class="istickedoff">-- concrete type</span>
-<span class="lineno"> 3631 </span><span class="spaces">    </span><span class="istickedoff">conctype :: Text -&gt; Text -&gt; PrimitiveLifecycle -&gt; PrimType</span>
-<span class="lineno"> 3632 </span><span class="spaces">    </span><span class="istickedoff">conctype name tystr lc = PrimType {</span>
+<span class="lineno"> 3630 </span><span class="spaces">    </span><span class="istickedoff">-- typedef (concrete type)</span>
+<span class="lineno"> 3631 </span><span class="spaces">    </span><span class="istickedoff">typedef :: Text -&gt; Text -&gt; PrimitiveLifecycle -&gt; PrimType</span>
+<span class="lineno"> 3632 </span><span class="spaces">    </span><span class="istickedoff">typedef name tystr lc = PrimType {</span>
 <span class="lineno"> 3633 </span><span class="spaces">        </span><span class="istickedoff">ptName = name,</span>
-<span class="lineno"> 3634 </span><span class="spaces">        </span><span class="istickedoff">ptLife = lc,</span>
-<span class="lineno"> 3635 </span><span class="spaces">        </span><span class="istickedoff">ptType = PrimConcreteType tystr</span>
+<span class="lineno"> 3634 </span><span class="spaces">        </span><span class="istickedoff">ptType = PrimTypedef tystr,</span>
+<span class="lineno"> 3635 </span><span class="spaces">        </span><span class="istickedoff">ptLife = lc</span>
 <span class="lineno"> 3636 </span><span class="spaces">    </span><span class="istickedoff">}</span></span>
 <span class="lineno"> 3637 </span>
 <span class="lineno"> 3638 </span>--
@@ -8799,11 +8799,11 @@ span.spaces    { background: white }
 <span class="lineno"> 8780 </span><span class="spaces">                </span><span class="istickedoff">let name = ptName pt</span>
 <span class="lineno"> 8781 </span><span class="spaces">                    </span><span class="istickedoff">lc = ptLife pt</span>
 <span class="lineno"> 8782 </span><span class="spaces">                    </span><span class="istickedoff">abstract kind = addAbstractType name lc kind tcenv</span>
-<span class="lineno"> 8783 </span><span class="spaces">                    </span><span class="istickedoff">concrete tystr = Loader.readTypedefPure lc tcenv name tystr</span>
+<span class="lineno"> 8783 </span><span class="spaces">                    </span><span class="istickedoff">typedef tystr = Loader.readTypedefPure lc tcenv name tystr</span>
 <span class="lineno"> 8784 </span><span class="spaces">                </span><span class="istickedoff">in</span>
 <span class="lineno"> 8785 </span><span class="spaces">                </span><span class="istickedoff">case ptType pt of</span>
 <span class="lineno"> 8786 </span><span class="spaces">                    </span><span class="istickedoff">PrimAbstractType kind -&gt; abstract kind</span>
-<span class="lineno"> 8787 </span><span class="spaces">                    </span><span class="istickedoff">PrimConcreteType tystr -&gt; concrete tystr</span>
+<span class="lineno"> 8787 </span><span class="spaces">                    </span><span class="istickedoff">PrimTypedef tystr -&gt; typedef tystr</span>
 <span class="lineno"> 8788 </span><span class="spaces">          </span><span class="istickedoff">in</span>
 <span class="lineno"> 8789 </span><span class="spaces">          </span><span class="istickedoff">foldl insert initialTCIncremental primTypes</span>
 <span class="lineno"> 8790 </span><span class="spaces">    </span><span class="istickedoff">in</span>
