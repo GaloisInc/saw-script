@@ -89,8 +89,8 @@ getSAWScriptTypeNames = do
 -- Type shorthand for list of pairs of names and types.
 type VarEnvList = [(Text, AST.Schema)]
 
--- | Get names and printed types from the SAWScript variable
---   environment.
+-- | Get names and printed types from the SAWScript typechecker's
+--   variable environment.
 --
 --   Returns the rebindable environment and a list of scopes, with the
 --   innermost scope last. (That's the normal print order.)
@@ -122,7 +122,7 @@ getSAWScriptVarEnv = do
 
   return (rebindables, scopes)
 
--- Type shorthand for list of pairs of names and type expansions.
+-- | Type shorthand for list of pairs of names and type expansions.
 type TypeEnvList = [(Text, AST.NamedType)]
 
 -- | Get names and printed types from the SAWScript type environment.

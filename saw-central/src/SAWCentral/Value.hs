@@ -48,8 +48,6 @@ module SAWCentral.Value (
     -- used by SAWCentral.Builtins, SAWScript.ValueOps, SAWScript.Interpreter,
     -- SAWScript.REPL.Command, SAWScript.REPL.Monad, SAWServer.SAWServer
     Environ(..),
-    -- used by SAWScript.Import
-    RebindableEnv,
     -- used by SAWScript.Interpreter
     pushScope, popScope,
     -- used by SAWCentral.Builtins, SAWScript.ValueOps, SAWScript.Interpreter,
@@ -954,7 +952,6 @@ evaluateTypedTerm sc (TypedTerm tp _) = do
 -- | The variable environment: a map from variable names to:
 --      - the definition position
 --      - the lifecycle setting (experimental/current/deprecated/etc)
---      - the type scheme
 --      - the value
 --      - the help text if any
 type VarEnv = ScopedMap SS.Name (SS.Pos, SS.PrimitiveLifecycle,
@@ -962,10 +959,9 @@ type VarEnv = ScopedMap SS.Name (SS.Pos, SS.PrimitiveLifecycle,
 
 -- | Type for the ordinary interpreter environment.
 --
---   There's one environment that maps variable names to values, and
---   one that maps type names to types. A third handles the Cryptol
---   domain. All three get closed in with lambdas and do-blocks at the
---   appropriate times.
+--   We have one environment for SAWScript variable names, and one
+--   that provides a Cryptol naming context. Both get closed in with
+--   lambdas and do-blocks at the appropriate times.
 --
 --   Note that rebindable variables are sold separately. This is so
 --   they don't get closed in; references to rebindable variables
@@ -1440,6 +1436,10 @@ addJVMTrans trans = do
   let jvmt = rwJVMTrans rw
   putTopLevelRW ( rw { rwJVMTrans = trans <> jvmt })
 
+-- | Add a variable to the SAWScript environment. Takes a position
+--   (this will be reported as the definition position later as
+--   needed), the name, whether it's rebindable, optionally a help
+--   text, and the value to store.
 extendEnv :: SS.Pos -> SS.Name -> SS.Rebindable -> Maybe [Text] -> Value -> TopLevel ()
 extendEnv pos name rb doc v = do
      sc <- gets rwSharedContext
@@ -1491,6 +1491,11 @@ extendEnv pos name rb doc v = do
          rwRebindables = rbenv'
      })
 
+-- | Multiple version of `extendEnv`, for mutually recursive
+--   declaration groups. The argument is a list of arguments for
+--   `extendEnv`... except that the value is a function that
+--   (circularly) takes the resulting environment with all the new
+--   values already added.
 extendEnvMulti :: [(SS.Pos, SS.Name, SS.Rebindable, Maybe [Text], Environ -> Value)] -> TopLevel ()
 extendEnvMulti bindings = do
 
@@ -1506,7 +1511,7 @@ extendEnvMulti bindings = do
      -- (functions in mutually recursive "rec" sets) and it lets us
      -- ignore the Cryptol environment.
      --
-     -- Be sure to insert v' (rather than v) so the panic check is
+     -- Be sure to insert v'' (rather than v) so the checks are
      -- actually performed.
      let insert (pos, name, rb, doc, fv) tmpenv =
              let v = fv environ'

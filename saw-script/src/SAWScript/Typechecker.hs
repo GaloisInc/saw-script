@@ -3694,18 +3694,30 @@ checkBuiltin ppopts lc incr fnName schema = do
           Experimental -> [Current, Experimental]
     runTI ppopts avail incr check
 
--- | Check a typedef as used when constructing the builtin types table.
---   (This is an external interface.)
+-- | Check a typedef, and add it to the environment. Used when
+--   constructing the builtin types table. (This is an external
+--   interface.)
 --
--- The arguments are the same as checkSchema except we also get the
--- name of the typedef, and we do the same things except that we
--- also add the name to the incremental state.
---
--- Also, polymorphic schemas are rejected.
+--    Polymorphic schemas are rejected.
 --
 -- XXX: this should share more logic with other things. More cleanup/reorg needed
 --
-checkTypedef :: PPS.Opts -> PrimitiveLifecycle -> TCIncremental -> Text -> Schema -> FullResult ()
+checkTypedef ::
+    -- | Printing options
+    PPS.Opts ->
+    -- | Lifecycle for the new typedef
+    PrimitiveLifecycle ->
+    -- | Our state
+    TCIncremental ->
+    -- | Name for the new typedef
+    Text ->
+    -- | Expansion for the new typedef
+    Schema ->
+    -- | Return just the updated state.
+    --   FUTURE: avoid also returning a pointless unit. For now,
+    --   attempting that breaks both our machinery and the caller's
+    --   and creates complications.
+    FullResult ()
 checkTypedef ppopts contextLC incr name schema = do
     let check = do
           ty <- case schema of
@@ -3817,6 +3829,13 @@ freezeBuiltins incr =
 --   place to do it if we want to do something special with loose
 --   unresolved unification vars so they print more helpfully in
 --   the REPL commands.
+--
+--   `browse` is, specifically, used by:
+--
+--   * @:search@
+--   * @:env@ and @:tenv@
+--   * variable and type name completion
+--
 browse ::
     TCIncremental ->
     (VarEnv, TyEnv)
@@ -3824,10 +3843,18 @@ browse incr =
     (tciVarEnv incr, tciTyEnv incr)
 
 -- | Get all the type names (both typedefs and abstract types) in scope.
+--
+--   This is used by @:search@.
+--
 getBoundTypenames :: TCIncremental -> Set Text
 getBoundTypenames incr = ScopedMap.allKeysSet $ tciTyEnv incr
 
 -- | Look up a (variable) name in the value typing environment.
+--
+--   This is used by the interpreter's @main@ handling. Note that
+--   @:type@ does not come here; it reads a whole expression and the
+--   loader entrypoint for that returns the type out.
+--
 lookupValue ::
     Text ->
     TCIncremental ->

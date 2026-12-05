@@ -1215,10 +1215,6 @@ interpretMonadAction fromHow v = case v of
 --
 -- In let-bindings the RHS is evaluated purely.
 --
--- Returns the updated local environment.
--- (XXX: should that be stored into the monad context or not? Apparently
--- not, currently.)
---
 interpretDoStmt :: forall m. (InterpreterMonad m, ?rcx :: RunCtx) => SS.Stmt -> m ()
 interpretDoStmt stmt =
     -- XXX are the uses of push/popPosition here suitable? not super clear
