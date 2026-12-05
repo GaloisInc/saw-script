@@ -2752,12 +2752,12 @@ checkPattern rebindable t pat = do
 --
 -- The expansion (t) has been checked, so it's ok to panic if it
 -- refers to something not visible in the environment.
-addTypedef :: Name -> Type -> TI ()
-addTypedef a ty = do
+addTypedef :: Name -> Type -> PrimitiveLifecycle -> TI ()
+addTypedef a ty lc = do
     avail <- asks tiPrimsAvail
     env <- getTyEnv
     let ty' = Util.substituteTyVars avail env ty
-        env' = ScopedMap.insert a (Current, ConcreteType ty') env
+        env' = ScopedMap.insert a (lc, ConcreteType ty') env
     putTyEnv env'
 
 -- | Break a monadic type down into its monad and value types, if it is one.
@@ -2951,7 +2951,7 @@ inferStmt atSyntacticTopLevel blockprov ctx s =
             case ScopedMap.lookup a tyenv of
                 Nothing -> do
                     let s' = StmtTypedef allpos apos a ty'
-                    addTypedef a ty'
+                    addTypedef a ty' Current
                     return s'
                 Just (lc, _expansion) -> do
                     -- Prohibit redefining any type, even ones that
@@ -3718,7 +3718,7 @@ checkTypedef ::
     --   attempting that breaks both our machinery and the caller's
     --   and creates complications.
     FullResult ()
-checkTypedef ppopts contextLC incr name schema = do
+checkTypedef ppopts lc incr name schema = do
     let check = do
           ty <- case schema of
                 Forall [] ty -> pure ty
@@ -3732,14 +3732,14 @@ checkTypedef ppopts contextLC incr name schema = do
           tyenv <- getTyEnv
           case ScopedMap.lookup name tyenv of
               Nothing -> do
-                  addTypedef name ty'
+                  addTypedef name ty' lc
                   pure ()
               Just (_lc, _expansion) -> do
                   let pos = Pos.getPos ty
                   let name' = PP.pretty name
                   recordError pos $ "Redefinition of type" <+> name'
 
-    let avail = Set.fromList $ case contextLC of
+    let avail = Set.fromList $ case lc of
             Current -> [Current]
             WarnDeprecated -> [Current, WarnDeprecated]
             HideDeprecated -> [Current, WarnDeprecated, HideDeprecated]

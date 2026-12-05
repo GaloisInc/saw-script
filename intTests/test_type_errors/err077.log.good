@@ -1,5 +1,5 @@
 Loading file "err077.saw"
-err077.saw:4:1-4:37: Error: Redefinition of type __DEPRECATED_TYPEDEF__
+err077.saw:4:1-4:37: Error: Redefinition of type __DEPRECATED_TYPEDEF__ (which is not currently visible)
 typedef __DEPRECATED_TYPEDEF__ = Int;
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 FAILED
