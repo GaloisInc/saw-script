@@ -26,6 +26,10 @@ module SAWScript.Typechecker
     , checkTypedef
     , addAbstractType
     , checkSchemaPattern
+    , freezeBuiltins
+    , browse
+    , getBoundTypenames
+    , lookupValue
     ) where
 
 import Control.Monad (when, foldM, zipWithM_)
@@ -2748,12 +2752,12 @@ checkPattern rebindable t pat = do
 --
 -- The expansion (t) has been checked, so it's ok to panic if it
 -- refers to something not visible in the environment.
-addTypedef :: Name -> Type -> TI ()
-addTypedef a ty = do
+addTypedef :: Name -> Type -> PrimitiveLifecycle -> TI ()
+addTypedef a ty lc = do
     avail <- asks tiPrimsAvail
     env <- getTyEnv
     let ty' = Util.substituteTyVars avail env ty
-        env' = ScopedMap.insert a (Current, ConcreteType ty') env
+        env' = ScopedMap.insert a (lc, ConcreteType ty') env
     putTyEnv env'
 
 -- | Break a monadic type down into its monad and value types, if it is one.
@@ -2947,7 +2951,7 @@ inferStmt atSyntacticTopLevel blockprov ctx s =
             case ScopedMap.lookup a tyenv of
                 Nothing -> do
                     let s' = StmtTypedef allpos apos a ty'
-                    addTypedef a ty'
+                    addTypedef a ty' Current
                     return s'
                 Just (lc, _expansion) -> do
                     -- Prohibit redefining any type, even ones that
@@ -3690,19 +3694,31 @@ checkBuiltin ppopts lc incr fnName schema = do
           Experimental -> [Current, Experimental]
     runTI ppopts avail incr check
 
--- | Check a typedef as used when constructing the builtin types table.
---   (This is an external interface.)
+-- | Check a typedef, and add it to the environment. Used when
+--   constructing the builtin types table. (This is an external
+--   interface.)
 --
--- The arguments are the same as checkSchema except we also get the
--- name of the typedef, and we do the same things except that we
--- also add the name to the incremental state.
---
--- Also, polymorphic schemas are rejected.
+--    Polymorphic schemas are rejected.
 --
 -- XXX: this should share more logic with other things. More cleanup/reorg needed
 --
-checkTypedef :: PPS.Opts -> PrimitiveLifecycle -> TCIncremental -> Text -> Schema -> FullResult Type
-checkTypedef ppopts contextLC incr name schema = do
+checkTypedef ::
+    -- | Printing options
+    PPS.Opts ->
+    -- | Lifecycle for the new typedef
+    PrimitiveLifecycle ->
+    -- | Our state
+    TCIncremental ->
+    -- | Name for the new typedef
+    Text ->
+    -- | Expansion for the new typedef
+    Schema ->
+    -- | Return just the updated state.
+    --   FUTURE: avoid also returning a pointless unit. For now,
+    --   attempting that breaks both our machinery and the caller's
+    --   and creates complications.
+    FullResult ()
+checkTypedef ppopts lc incr name schema = do
     let check = do
           ty <- case schema of
                 Forall [] ty -> pure ty
@@ -3716,15 +3732,14 @@ checkTypedef ppopts contextLC incr name schema = do
           tyenv <- getTyEnv
           case ScopedMap.lookup name tyenv of
               Nothing -> do
-                  addTypedef name ty'
-                  return ty'
+                  addTypedef name ty' lc
+                  pure ()
               Just (_lc, _expansion) -> do
                   let pos = Pos.getPos ty
                   let name' = PP.pretty name
                   recordError pos $ "Redefinition of type" <+> name'
-                  makeErrorTyVar pos
 
-    let avail = Set.fromList $ case contextLC of
+    let avail = Set.fromList $ case lc of
             Current -> [Current]
             WarnDeprecated -> [Current, WarnDeprecated]
             HideDeprecated -> [Current, WarnDeprecated, HideDeprecated]
@@ -3776,6 +3791,76 @@ checkSchemaPattern _avail _incr pat =
     -- it's a nop.
     --
     ([], pat)
+
+-- | Do an extra push on the environment that we don't intend to ever
+--   pop. We do this after loading the builtins, so they live in their
+--   own scope relative to user vars. This materially improves the
+--   :env output, and also maybe makes things slightly faster because
+--   we aren't updating the maps that include all the builtins.
+--
+--   Take the opportunity to reset the unification var counter, after
+--   crosschecking that there are no outstanding unification vars.
+freezeBuiltins :: TCIncremental -> TCIncremental
+freezeBuiltins incr =
+    let varEnv = tciVarEnv incr
+        tyEnv = tciTyEnv incr
+        uni = Map.union (unifyVars varEnv) (unifyVars tyEnv)
+        varEnv' = ScopedMap.push varEnv
+        tyEnv' = ScopedMap.push tyEnv
+    in
+    if Map.null uni then
+        incr { tciVarEnv = varEnv',tciTyEnv = tyEnv', tciNextTypeIndex = 0 }
+    else
+        -- This runs at startup time so the default print options are ok
+        let ppopts = PPS.defaultOpts in
+        let once (ix, prov) =
+                "   " <> ppType ppopts (TyUnifyVar prov ix)
+            uni' = map once (Map.toList uni)
+            heading = "Loose/leftover unification vars from builtins:"
+            msg = heading : uni'
+        in
+        panic "freezeBuiltins" msg
+
+-- | Return the contents of the environment in an interrogable form
+--   for user-facing use like :env.
+--
+--   For now, we'll just return the internal maps. FUTURE: we could
+--   filter by visibility here instead. Also FUTURE: this is the
+--   place to do it if we want to do something special with loose
+--   unresolved unification vars so they print more helpfully in
+--   the REPL commands.
+--
+--   `browse` is, specifically, used by:
+--
+--   * @:search@
+--   * @:env@ and @:tenv@
+--   * variable and type name completion
+--
+browse ::
+    TCIncremental ->
+    (VarEnv, TyEnv)
+browse incr =
+    (tciVarEnv incr, tciTyEnv incr)
+
+-- | Get all the type names (both typedefs and abstract types) in scope.
+--
+--   This is used by @:search@.
+--
+getBoundTypenames :: TCIncremental -> Set Text
+getBoundTypenames incr = ScopedMap.allKeysSet $ tciTyEnv incr
+
+-- | Look up a (variable) name in the value typing environment.
+--
+--   This is used by the interpreter's @main@ handling. Note that
+--   @:type@ does not come here; it reads a whole expression and the
+--   loader entrypoint for that returns the type out.
+--
+lookupValue ::
+    Text ->
+    TCIncremental ->
+    Maybe (Pos, PrimitiveLifecycle, Rebindable, Schema)
+lookupValue x incr =
+    ScopedMap.lookup x $ tciVarEnv incr
 
 
 {-

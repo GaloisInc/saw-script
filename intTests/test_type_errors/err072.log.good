@@ -1,21 +1,21 @@
 Loading file "err072.saw"
 err072.saw:18:15-18:16: Error: Occurs check failure.
-    Cannot unify [t.32] with t.32 because t.32 appears within [t.32].
-    Expected: [t.32]
-    Found:    t.32
+    Cannot unify [t.6] with t.6 because t.6 appears within [t.6].
+    Expected: [t.6]
+    Found:    t.6
 
-    Expected: { a : [t.32], b : [t.32] }
-    Found:    { a : [t.32], b : t.32 }
+    Expected: { a : [t.6], b : [t.6] }
+    Found:    { a : [t.6], b : t.6 }
 
    return [q, r];
               ^
 err072.saw:15:16-15:18: Note: The expected type [_] arises from the form of this constant
    e <- return [];
                ^^
-err072.saw:15:16-15:18: Note: The expected type's element type t.32 is a fresh type variable for a type implied here
+err072.saw:15:16-15:18: Note: The expected type's element type t.6 is a fresh type variable for a type implied here
    e <- return [];
                ^^
-err072.saw:15:16-15:18: Note: The found type t.32 is a fresh type variable for a type implied here
+err072.saw:15:16-15:18: Note: The found type t.6 is a fresh type variable for a type implied here
    e <- return [];
                ^^
 

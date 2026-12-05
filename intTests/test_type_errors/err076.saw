@@ -1,0 +1,8 @@
+// Make sure deprecated typedefs are hidden by default, and test the
+// associated message.
+//
+// This can be any deprecated typedef; eventually we added a dedicated
+// one for the test. See also err053 that checks deprecated abstract
+// types.
+
+typedef t = __DEPRECATED_TYPEDEF__;

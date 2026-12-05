@@ -179,7 +179,7 @@ import SAWCoreWhat4.ReturnTrip
 import CryptolSAWCore.TypedTerm
 
 -- saw-script
-import SAWCentral.AST (tMono, tTerm, Rebindable(ReadOnlyVar), TyCtx(TyCtxExpr), TypeProvenance(TypeFromElement))
+import SAWCentral.AST (Rebindable(ReadOnlyVar))
 import SAWCentral.Builtins (ghost_value)
 import SAWCentral.Proof
 import SAWCentral.Prover.SolverStats
@@ -496,7 +496,6 @@ llvm_compositional_extract (Some lm) nm func_name lemmas checkSat setupWithPos t
               pos
               func_name
               ReadOnlyVar
-              (tMono $ tTerm $ TypeFromElement pos TyCtxExpr)
               Nothing             -- FUTURE: slot for doc string, could put something here
               (VTerm typed_extracted_func_const)
 
