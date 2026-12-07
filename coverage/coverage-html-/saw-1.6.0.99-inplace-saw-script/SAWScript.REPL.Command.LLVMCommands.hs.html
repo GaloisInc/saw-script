@@ -121,7 +121,7 @@ span.spaces    { background: white }
 <span class="lineno">  102 </span><span class="spaces"></span><span class="nottickedoff"></span>
 <span class="lineno">  103 </span><span class="spaces">      </span><span class="nottickedoff">let varEnv = eVarEnv environ</span>
 <span class="lineno">  104 </span><span class="spaces">      </span><span class="nottickedoff">case ScopedMap.lookup nm varEnv of</span>
-<span class="lineno">  105 </span><span class="spaces">        </span><span class="nottickedoff">Just (_pos, _life, _schema, val, _help) -&gt;</span>
+<span class="lineno">  105 </span><span class="spaces">        </span><span class="nottickedoff">Just (_pos, _life, val, _help) -&gt;</span>
 <span class="lineno">  106 </span><span class="spaces">          </span><span class="nottickedoff">do case val of</span>
 <span class="lineno">  107 </span><span class="spaces">               </span><span class="nottickedoff">VLLVMModule someCMSMod -&gt; return $ Right</span>
 <span class="lineno">  108 </span><span class="spaces">                                         </span><span class="nottickedoff">$ viewSome CMSLLVM.modAST someCMSMod</span>
