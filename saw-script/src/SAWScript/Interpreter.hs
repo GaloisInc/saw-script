@@ -68,7 +68,7 @@ import SAWSupport.Position
 import qualified SAWSupport.Dump as Dump
 import SAWSupport.ConsoleSupport (Fatal(..))
 import qualified SAWSupport.ScopedMap as ScopedMap
-import SAWSupport.ScopedMap (ScopedMap)
+--import SAWSupport.ScopedMap (ScopedMap)
 import qualified SAWSupport.Pretty as PPS
 
 import SAWCore.FiniteValue (FirstOrderValue(..))
@@ -89,7 +89,7 @@ import SAWCentral.JavaType
 import SAWCentral.LLVMBuiltins
 import SAWCentral.Options
 import SAWScript.Typechecker (TCIncremental, initialTCIncremental, checkStmt, typesMatch, addAbstractType)
-import qualified SAWScript.Typechecker as Ty (Message(..), StmtContext(..))
+import qualified SAWScript.Typechecker as Ty (Message(..), StmtContext(..), lookupValue, freezeBuiltins)
 import SAWScript.Panic (HasCallStack, panic)
 import SAWCentral.TopLevel
 import SAWCentral.Utils
@@ -422,9 +422,8 @@ bindPattern rb pat ms v =
           "Source position: " <> ppPosition allpos,
           "Pattern: " <> SS.ppPattern ppopts pat
        ]
-    SS.PVar _allpos xpos x (Just ty) ->
-      let s = fromMaybe (SS.tMono ty) ms in
-      extendEnv xpos x rb s Nothing v
+    SS.PVar _allpos xpos x (Just _ty) ->
+      extendEnv xpos x rb Nothing v
     SS.PTuple _pos ps ->
       case v of
         VTuple vs -> do
@@ -859,31 +858,31 @@ applyValues pos funinfo fun args =
          ]
 
 -- | Look up a variable in the environment.
-lookupVar :: SS.Name -> TopLevel (SS.Schema, Value)
+lookupVar :: SS.Name -> TopLevel Value
 lookupVar x = do
     avail <- gets rwPrimsAvail
-    Environ varenv _tyenv _cryenv <- gets rwEnviron
+    Environ varenv _cryenv <- gets rwEnviron
     rbenv <- gets rwRebindables
     let info = case ScopedMap.lookup x varenv of
             Nothing ->
                 -- Try the rebindable environment
                 case Map.lookup x rbenv of
                     Nothing -> Nothing
-                    Just (_defpos, ty, v) -> Just (Current, ty, v)
-            Just (_defpos, lc, ty, v, _doc) -> Just (lc, ty, v)
+                    Just (_defpos, v) -> Just (Current, v)
+            Just (_defpos, lc, v, _doc) -> Just (lc, v)
     case info of
         Nothing ->
             -- This should be rejected by the typechecker; panic
             panic "interpretExpr" [
                 "Read of unknown variable " <> x
             ]
-        Just (lc, ty, v) -> do
+        Just (lc, v) -> do
             unless (Set.member lc avail) $
                 -- This case is also rejected by the typechecker
                 panic "interpretExpr" [
                      "Read of inaccessible variable " <> x
                 ]
-            pure (ty, v)
+            pure v
 
 -- Eval an expression.
 --
@@ -946,7 +945,7 @@ interpretExpr expr =
           ret <- tupleLookupValue pos a i
           return ret
       SS.Var pos x -> do
-          (_ty, v) <- lookupVar x
+          v <- lookupVar x
           case v of
               VUndefined -> do
                   let pos' = ppPosition pos
@@ -960,12 +959,14 @@ interpretExpr expr =
                 Nothing -> panic "interpretExpr" ["subshell missing type env"]
                 Just env -> env
           let x = "subshell"
-          -- Look it up in the environment to get the type
-          -- (which also crosschecks availability)
-          (ty, _v) <- lookupVar x
-          let ty' = case ty of
-                SS.Forall [] t' -> t'
-                _ -> panic "interpretExpr" [x <> " is unexpectedly polymorphic"]
+          -- Look it up in the environment to check if it's available
+          _v <- lookupVar x
+          -- Look up the type (of subshell itself) in the typing environment
+          -- to avoid hardcoding it. (This is used only to feed toValue)
+          let ty' = case Ty.lookupValue x tcenv of
+                Nothing -> panic "interpretExpr" [x <> " missing from type env"]
+                Just (_pos, _lc, _rb, SS.Forall [] ty) -> ty
+                Just _ -> panic "interpretExpr" [x <> " is unexpectedly polymorphic"]
           -- Now build a value. The point of having this here is to
           -- expose the reference to `topLevelSubshell` where we can
           -- insert extra info from the AST into it. (There isn't any
@@ -981,12 +982,14 @@ interpretExpr expr =
                 Nothing -> panic "interpretExpr" ["proof_subshell missing type env"]
                 Just env -> env
           let x = "proof_subshell"
-          -- Look it up in the environment to get the type
-          -- (which also crosschecks availability)
-          (ty, _v) <- lookupVar x
-          let ty' = case ty of
-                SS.Forall [] t' -> t'
-                _ -> panic "interpretExpr" [x <> " is unexpectedly polymorphic"]
+          -- Look it up in the environment to check if it's available
+          _v <- lookupVar x
+          -- Look up the type (of subshell itself) in the typing environment
+          -- to avoid hardcoding it. (This is used only to feed toValue)
+          let ty' = case Ty.lookupValue x tcenv of
+                Nothing -> panic "interpretExpr" [x <> " missing from type env"]
+                Just (_pos, _lc, _rb, SS.Forall [] ty) -> ty
+                Just _ -> panic "interpretExpr" [x <> " is unexpectedly polymorphic"]
           -- Now build a value. The point of having this here is to
           -- expose the reference to `proofScriptSubshell` where we
           -- can insert extra info from the AST into it. (There isn't
@@ -1072,15 +1075,6 @@ interpretDeclGroup rebindable dg = case dg of
                         "Expression found: " <> SS.ppExpr ppopts e0
                     ]
 
-            -- Get the type (scheme) for one of the declarations.
-            extractType x mty = case mty of
-                Nothing ->
-                    panic "interpretDeclGroup" [
-                        "Found declaration with no type in a recursive decl group",
-                        "Variable: " <> x
-                    ]
-                Just ty -> ty
-
             -- Get the name for one of the declarations.
             -- Recursive declaration sets are only allowed to contain
             -- functions, so the pattern cannot be a tuple.
@@ -1095,14 +1089,12 @@ interpretDeclGroup rebindable dg = case dg of
                     ]
 
             -- Get all the info for a decl.
-            extractBoth (SS.Decl _ pat mty e) =
+            extractBoth (SS.Decl _ pat _mty e) =
                 case extractName pat of
                     Nothing -> Nothing
                     Just (xpos, x) ->
-                        let ty = extractType x mty
-                            fv = extractFunction x e
-                        in
-                        Just (xpos, x, rebindable, ty, Nothing, fv)
+                        let fv = extractFunction x e in
+                        Just (xpos, x, rebindable, Nothing, fv)
 
             -- Extract all the info for all decls.
             ds' = mapMaybe extractBoth ds
@@ -1223,10 +1215,6 @@ interpretMonadAction fromHow v = case v of
 --
 -- In let-bindings the RHS is evaluated purely.
 --
--- Returns the updated local environment.
--- (XXX: should that be stored into the monad context or not? Apparently
--- not, currently.)
---
 interpretDoStmt :: forall m. (InterpreterMonad m, ?rcx :: RunCtx) => SS.Stmt -> m ()
 interpretDoStmt stmt =
     -- XXX are the uses of push/popPosition here suitable? not super clear
@@ -1260,8 +1248,9 @@ interpretDoStmt stmt =
               "Leftover unresolved include statement",
               "Position: " <> Text.pack (show pos)
           ]
-      SS.StmtTypedef _ _ name ty -> do
-          liftTopLevel $ addTypedef name ty
+      SS.StmtTypedef _ _ _name _ty ->
+          -- don't need to do anything, the typechecker does it all
+          pure ()
       SS.StmtPushdir _ dir -> liftTopLevel $ pushdir dir
       SS.StmtPopdir _ -> liftTopLevel popdir
 
@@ -1494,8 +1483,9 @@ interpretTopStmt printBinds replTypingHacks tcenv stmt = do
           "Position: " <> Text.pack (show pos)
       ]
 
-    SS.StmtTypedef _ _ name ty ->
-      liftTopLevel $ addTypedef name ty
+    SS.StmtTypedef _ _ _name _ty ->
+      -- don't need to do anything, the typechecker does it all
+      pure ()
     SS.StmtPushdir _ dir -> liftTopLevel $ pushdir dir
     SS.StmtPopdir _ -> liftTopLevel popdir
 
@@ -1639,7 +1629,7 @@ interpretFile tlhook pshook tcenv0 file runMain =
 interpretMain :: (?rcx :: RunCtx) => TCIncremental -> TopLevel ()
 interpretMain tcenv = do
   avail <- gets rwPrimsAvail
-  Environ varenv _tyenv _cryenv <- gets rwEnviron
+  Environ varenv _cryenv <- gets rwEnviron
   rbenv <- gets rwRebindables
   let pos = SS.PosInternal "call-to-main"
       prov = SS.TypeFromElement pos SS.TyCtxExpr
@@ -1652,18 +1642,28 @@ interpretMain tcenv = do
       tyMonadic = SS.tApply prov (SS.tTopLevel prov) tyRet
       tyExpected = SS.Forall [(SS.SchemaNameExplicit pos, "a")] tyMonadic
   let main = case ScopedMap.lookup "main" varenv of
-          Just (_defpos, lc, tyFound, v, _doc) -> Just (lc, tyFound, v)
+          Just (_defpos, lc, v, _doc) -> Just (lc, v)
           -- Having main be rebindable doesn't make much sense, but
           -- it's easier to have this code than to spend time
           -- explaining that it's not allowed.
           Nothing -> case Map.lookup "main" rbenv of
               Nothing -> Nothing
-              Just (_defpos, tyFound, v) -> Just (Current, tyFound, v)
+              Just (_defpos, v) -> Just (Current, v)
   case main of
     Nothing ->
       -- Don't fail or complain if there's no main.
       return ()
-    Just (Current, tyFound, v) -> case tyFound of
+    Just (Current, v) -> do
+      tyFound <- case Ty.lookupValue "main" tcenv of
+            Nothing -> do
+                sc <- getSharedContext
+                v' <- liftIO $ ppValue sc v
+                panic "interpretMain" [
+                    "No main in the typing environment, but a value exists",
+                    "Value: " <> v'
+                 ]
+            Just (_pos, _lc, _rb, ty) -> pure ty
+      case tyFound of
         SS.Forall _ (SS.TyApply _ _ _) -> do
             -- It looks like a monadic value, so check more carefully.
             ppopts <- getPPOpts
@@ -1680,7 +1680,7 @@ interpretMain tcenv = do
             -- If the type is something entirely random, like a Term or a
             -- String or something, just ignore it.
             return ()
-    Just (lc, _ty, _v) ->
+    Just (lc, _v) ->
       -- There is no way for things other than primitives to get marked
       -- experimental or deprecated, so this isn't possible. If we allow
       -- users to deprecate their own functions in the future, change
@@ -3545,12 +3545,16 @@ do_write_isabelle_cryptol_modules inmods sources outdir =
 ------------------------------------------------------------
 -- Primitive tables
 
-data PrimType
-  = PrimType
-    { primTypeType :: SS.NamedType
-    , primTypeLife :: PrimitiveLifecycle
+data PrimNamedType
+  = PrimAbstractType SS.Kind
+  | PrimTypedef Text
+
+data PrimType = PrimType {
+    ptName :: Text,
+    ptType :: PrimNamedType,
+    ptLife :: PrimitiveLifecycle
     -- FUTURE: add doc strings for these?
-    }
+}
 
 data Primitive
   = Primitive
@@ -3569,87 +3573,67 @@ data Primitive
 -- no particular system to which are there and which are here; some of
 -- the ones there have no special syntax or semantics and should
 -- probably be moved here at some point.
-primTypes :: (Map SS.Name PrimType, TCIncremental)
-primTypes = foldl doadd (Map.empty, initialTCIncremental)
-  [ abstype "BisimTheorem" Experimental
-  , abstype "CryptolModule" Current
-  , abstype "FunctionProfile" Experimental
-  , abstype "FunctionSkeleton" Experimental
-  , abstype "Ghost" Current
-  , abstype' SS.kindStarToStar "JVMSetup" Current
-  , abstype "JVMValue" Current
-  , abstype "JavaClass" Current
-  , abstype "JavaType" Current
-  , abstype' SS.kindStarToStar "LLVMSetup" Current
-  , abstype "LLVMModule" Current
-  , abstype "LLVMType" Current
-  , abstype' SS.kindStarToStar "MIRSetup" Current
-  , abstype "MIRAdt" Current
-  , abstype "MIRModule" Current
-  , abstype "MIRType" Current
-  , abstype "MIRValue" Current
-  , abstype "ModuleSkeleton" Experimental
-  , abstype "ProofResult" Current
-  , abstype "SatResult" Current
-  , abstype "LLVMValue" Current
-  , abstype "Simpset" Current
-  , abstype "SkeletonState" Experimental
-  , abstype "Theorem" Current
-  , abstype "YosysSequential" Experimental
-  , abstype "YosysTheorem" Experimental
+primTypes :: [PrimType]
+primTypes =
+  [ abstype "BisimTheorem"                              Experimental
+  , abstype "CryptolModule"                             Current
+  , abstype "FunctionProfile"                           Experimental
+  , abstype "FunctionSkeleton"                          Experimental
+  , abstype "Ghost"                                     Current
+  , abstype' "JVMSetup"         SS.kindStarToStar       Current
+  , abstype "JVMValue"                                  Current
+  , abstype "JavaClass"                                 Current
+  , abstype "JavaType"                                  Current
+  , abstype' "LLVMSetup"        SS.kindStarToStar       Current
+  , abstype "LLVMModule"                                Current
+  , abstype "LLVMType"                                  Current
+  , abstype' "MIRSetup"         SS.kindStarToStar       Current
+  , abstype "MIRAdt"                                    Current
+  , abstype "MIRModule"                                 Current
+  , abstype "MIRType"                                   Current
+  , abstype "MIRValue"                                  Current
+  , abstype "ModuleSkeleton"                            Experimental
+  , abstype "ProofResult"                               Current
+  , abstype "SatResult"                                 Current
+  , abstype "LLVMValue"                                 Current
+  , abstype "Simpset"                                   Current
+  , abstype "SkeletonState"                             Experimental
+  , abstype "Theorem"                                   Current
+  , abstype "YosysSequential"                           Experimental
+  , abstype "YosysTheorem"                              Experimental
   -- These two should be hidden by default in 1.7. "CrucibleSetup"
   -- should be here as well, and also hidden by default in 1.7, but is
   -- kind * -> * and doesn't currently work as a typedef. The handling
   -- is via special-case code in the typechecker :-(
-  , conctype "SetupValue" "LLVMValue" WarnDeprecated
-  , conctype "CrucibleMethodSpec" "LLVMSpec" WarnDeprecated
+  , typedef "SetupValue"                "LLVMValue"     WarnDeprecated
+  , typedef "CrucibleMethodSpec"        "LLVMSpec"      WarnDeprecated
   -- JVMMethodSpec will start warning in 1.7 and should be hidden by
   -- default in 1.8. Unfortunately it got overlooked when we did the
   -- others.
-  , conctype "JVMMethodSpec" "JVMSpec" WarnDeprecated
-  , abstype "__DEPRECATED__" HideDeprecated
+  , typedef "JVMMethodSpec"             "JVMSpec"       WarnDeprecated
+  , abstype "__DEPRECATED_ABSTRACT__"                   HideDeprecated
+  , typedef "__DEPRECATED_TYPEDEF__"    "Int"           HideDeprecated
   ]
   where
-    -- Thread the typechecker context through as we add entries so we
-    -- can use it to check the right hand side of any typedefs. For now,
-    -- carry both a plain map and a TCIncremental; we should be able to
-    -- get rid of the plain map later.
-    doadd ::
-        (Map SS.Name PrimType, TCIncremental) ->
-        (TCIncremental -> (SS.Name, PrimType, TCIncremental)) ->
-        (Map SS.Name PrimType, TCIncremental)
-    doadd (tyenv, tcenv) constructor =
-        let (name, entry, tcenv') = constructor tcenv in
-        (Map.insert name entry tyenv, tcenv')
-
     -- abstract type of arbitrary kind
-    abstype' ::
-        SS.Kind -> Text -> PrimitiveLifecycle -> TCIncremental ->
-        (SS.Name, PrimType, TCIncremental)
-    abstype' kind name lc tcenv = (name, info, tcenv')
-      where
-        info = PrimType
-          { primTypeType = SS.AbstractType kind
-          , primTypeLife = lc
-          }
-        tcenv' = addAbstractType name lc kind tcenv
+    abstype' :: Text -> SS.Kind -> PrimitiveLifecycle -> PrimType
+    abstype' name kind lc = PrimType {
+        ptName = name,
+        ptType = PrimAbstractType kind,
+        ptLife = lc
+    }
 
     -- abstract type of kind *
-    abstype :: Text -> PrimitiveLifecycle -> TCIncremental ->
-               (SS.Name, PrimType, TCIncremental)
-    abstype name lc tcenv = abstype' SS.kindStar name lc tcenv
+    abstype :: Text -> PrimitiveLifecycle -> PrimType
+    abstype name lc = abstype' name SS.kindStar lc
 
-    -- concrete type
-    conctype ::
-        Text -> Text -> PrimitiveLifecycle -> TCIncremental ->
-        (SS.Name, PrimType, TCIncremental)
-    conctype name tystr lc tcenv = (name, info, tcenv')
-      where
-        info = PrimType
-          { primTypeType = SS.ConcreteType ty
-          , primTypeLife = lc
-          }
-        (ty, tcenv') = Loader.readTypedefPure lc tcenv name tystr
+    -- typedef (concrete type)
+    typedef :: Text -> Text -> PrimitiveLifecycle -> PrimType
+    typedef name tystr lc = PrimType {
+        ptName = name,
+        ptType = PrimTypedef tystr,
+        ptLife = lc
+    }
 
 --
 -- Note: the help/doc strings for the primitives should be
@@ -8735,17 +8719,6 @@ primitives tcenv0 =
     in
     foldr once (Map.empty, tcenv0) rawprimitives
 
--- FUTURE: extract here is now functionally a nop, so if things don't
--- change going forward we should consider simplifying so primTypes
--- uses the same type as the interpreter environment this function
--- seeds, instead of its own.
-primNamedTypeEnv :: (ScopedMap SS.Name (PrimitiveLifecycle, SS.NamedType), TCIncremental)
-primNamedTypeEnv =
-    let (tyenv, tcenv) = primTypes
-        extract pt = (primTypeLife pt, primTypeType pt)
-    in
-    (ScopedMap.seed $ fmap extract tyenv, tcenv)
-
 -- | Initial value environment for the interpreter.
 --
 --   Contains the lifecycle state, the type, the value, and the
@@ -8764,7 +8737,7 @@ primValueEnv ::
    Options ->
    BuiltinContext ->
    TCIncremental ->   
-   (Map SS.Name (SS.Pos, PrimitiveLifecycle, SS.Schema, Value, Maybe [Text]),
+   (Map SS.Name (SS.Pos, PrimitiveLifecycle, Value, Maybe [Text]),
     TCIncremental)
 primValueEnv opts bic tcenv = (varenv, tcenv')
   where
@@ -8796,21 +8769,36 @@ primValueEnv opts bic tcenv = (varenv, tcenv')
           header <> tag p <> name n p <> primitiveDoc p
       extract n p =
           let pos = SS.PosInternal "<<builtin>>" in
-          (pos, primitiveLife p, primitiveType p,
+          (pos, primitiveLife p,
            (primitiveFn p) opts bic, Just $ doc n p)
 
 primEnviron :: (?rcx :: RunCtx) => Options -> BuiltinContext -> CEnv.CryptolEnv -> (Environ, TCIncremental)
 primEnviron opts bic cenv =
+    -- Thread the typechecker context through to add the builtin types.
+    let tcenv0 =
+          let insert tcenv pt =
+                let name = ptName pt
+                    lc = ptLife pt
+                    abstract kind = addAbstractType name lc kind tcenv
+                    typedef tystr = Loader.readTypedefPure lc tcenv name tystr
+                in
+                case ptType pt of
+                    PrimAbstractType kind -> abstract kind
+                    PrimTypedef tystr -> typedef tystr
+          in
+          foldl insert initialTCIncremental primTypes
+    in
+
+    -- Also thread it through while building the value environment.
+    let (varenv1, tcenv1) = primValueEnv opts bic tcenv0 in
 
     -- Do a scope push so the builtins live by themselves in their own
     -- scope layer. This has the result of separating them from the
     -- user's variables in the :env output (which is now grouped by
     -- scope) and, because the builtin layer is readonly, might be
     -- marginally more efficient as the user's globals are added.
-
-    let (tyenv0, tcenv) = primNamedTypeEnv
-        tyenv = ScopedMap.push tyenv0
-        (varenv0, tcenv') = primValueEnv opts bic tcenv
-        varenv = ScopedMap.push $ ScopedMap.seed varenv0
+    let varenv2 = ScopedMap.push $ ScopedMap.seed varenv1
+        tcenv2 = Ty.freezeBuiltins tcenv1
     in
-    (Environ varenv tyenv cenv, tcenv')
+
+    (Environ varenv2 cenv, tcenv2)

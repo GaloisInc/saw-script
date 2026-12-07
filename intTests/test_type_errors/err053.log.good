@@ -1,8 +1,8 @@
 Loading file "err053.saw"
-err053.saw:8:13-8:27: Error: Inaccessible type: "__DEPRECATED__"
-typedef t = __DEPRECATED__;
-            ^^^^^^^^^^^^^^
-err053.saw:8:13-8:27: This type is available only after running `enable_deprecated`.
-typedef t = __DEPRECATED__;
-            ^^^^^^^^^^^^^^
+err053.saw:8:13-8:36: Error: Inaccessible type: "__DEPRECATED_ABSTRACT__"
+typedef t = __DEPRECATED_ABSTRACT__;
+            ^^^^^^^^^^^^^^^^^^^^^^^
+err053.saw:8:13-8:36: This type is available only after running `enable_deprecated`.
+typedef t = __DEPRECATED_ABSTRACT__;
+            ^^^^^^^^^^^^^^^^^^^^^^^
 FAILED

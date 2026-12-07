@@ -5,7 +5,6 @@ let y = 5
 let rebindable y = 4
                ^
 x : rebindable Int
-y : rebindable Int
 
 abc : ProofScript ()
 abstract_symbolic : Term -> Term

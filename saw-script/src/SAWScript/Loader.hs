@@ -340,16 +340,16 @@ readBuiltinPure name lc tcenv str =
 
 -- | Read a typedef from a pair of strings. The name is separate; the
 --   expansion is a type schema that must be monomorphic. This is used
---   to digest builtin typedefs.
+--   to digest builtin typedefs. The typedef is added to the typing
+--   environment.
 --
 -- Pure function that panics on any error or warning. This is
 -- appropriate since we use it only to handle the builtins; any
 -- glitches there are properly panics.
 --
--- The first argument (fileName) is a string to pass as the
--- filename for the lexer, which (complete with line and column
--- numbering of dubious value) will go into the positions of the
--- elements of the resulting type.
+-- Generates a fake file name that's passed as the filename to the
+-- lexer; this (along with line and column numbering of dubious value)
+-- will go into the positions of the elements of the expansion.
 --
 -- The fake file name names the builtin object involved, so we'll also
 -- use it as the panic location string if we need to panic.
@@ -362,11 +362,11 @@ readBuiltinPure name lc tcenv str =
 -- schemas, so no need to process includes in what we read.
 --
 readTypedefPure ::
-    PrimitiveLifecycle ->
-    Ty.TCIncremental ->
-    Text ->
-    Text ->
-    (Type, Ty.TCIncremental)
+    PrimitiveLifecycle ->       {- ^ The lifecycle state for the new typedef -}
+    Ty.TCIncremental ->         {- ^ The typechecker state -}
+    Text ->                     {- ^ The name for the new typedef -}
+    Text ->                     {- ^ The expansion, parsed as a type schema -}
+    Ty.TCIncremental            {- ^ Updated typechecker state -}
 readTypedefPure lc tcenv name str =
     -- This is for use during initialization, so we can use the default ppopts
     let ppopts = PPS.defaultOpts in
@@ -374,7 +374,10 @@ readTypedefPure lc tcenv name str =
         whoAmI = "readTypedefPure on " <> name
     in
     let schema = readAnyPure ppopts fakeFileName str "end-of-input" parseSchema whoAmI in
-    panicOnTyMsgs (Text.pack fakeFileName) $ Ty.checkTypedef ppopts lc tcenv name schema
+    let ((), tcenv') =
+          panicOnTyMsgs (Text.pack fakeFileName) $ Ty.checkTypedef ppopts lc tcenv name schema
+    in
+    tcenv'
 
 -- | Read a schema pattern from a string. This is used by the
 --   :search REPL command.

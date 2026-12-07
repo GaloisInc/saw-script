@@ -23,12 +23,11 @@ import qualified Data.Map as Map
 import Data.Set (Set)
 import qualified Data.Set as Set
 
-import qualified SAWSupport.ScopedMap as ScopedMap
 import qualified SAWSupport.Pretty as PPS
 import SAWCentral.AST
 import SAWCentral.ASTUtil (namedTyVars)
-import SAWCentral.Value (TyEnv)
 import SAWScript.Panic (panic)
+import qualified SAWScript.Typechecker as Ty
 
 --
 -- Type matching for :search.
@@ -49,19 +48,37 @@ import SAWScript.Panic (panic)
 -- terms. The pattern will match any type that mentions all the things
 -- in the pattern.
 --
--- Searching for [a] -> a will match e.g. sum : [Int] -> Int and head :
--- {t} [t] -> t, but not length : {t} [t] -> Int. In the first case
--- Int is a consistent substitution for a, and the type [a] -> a is
--- mentioned; in the second case t is a consistent substitution. In
--- the third case there isn't a consistent substitution.
+-- Type variables that occur more than once create constraints; there
+-- must be a single substitution for each type variable that matches
+-- in all of its occurrences. For example, searching for [a] -> a will
+-- match
+--    sum : [Int] -> Int
+--    head : {t} [t] -> t
+-- but not
+--    length : {t} [t] -> Int
 --
--- Searching for {a} [a] -> a will only match {t} [t] -> t (of those
--- cases) because it requires a forall-bound variable as a the
--- substitution for a.
+-- For sum, Int is a consistent substitution and then the whole
+-- pattern matches exactly; for head, t is a consistent substitution
+-- and the pattern matches the subsection under the quantifier. For
+-- length, substituting either Int or t produces a type that does not
+-- match.
 --
--- Currently searching for [a] [b] will still match sum, because
--- Int for both a and b is a consistent substitution. This is not
--- entirely desirable behavior but it seem difficult to avoid.
+-- Free type variables will match using any substitution. Forall-bound
+-- type variables can only match against forall-bound types. Thus,
+-- searching for {a} [a] -> a will only match head and not sum.
+--
+-- Note that free type variables that occur only once will match
+-- anything. It is recommended that you write _ instead to make that
+-- clear, and may become required to avoid confusion.
+-- 
+-- Currently searching for [a] -> b will still match sum, because Int
+-- for both a and b is a consistent substitution. This is not entirely
+-- desirable behavior but it seems difficult to avoid.
+--
+-- Also, currently searching for a name that was meant to be a bound
+-- type variable but is actually a free type variable (because e.g. it
+-- contains a typo) will silently match more than expected. If you get
+-- unexpected results back, check for spelling slipups.
 --
 -- How it works:
 --
@@ -699,10 +716,10 @@ matchFragList ctx cand0 tgtType patTypes =
 -- different match semantics from forall-bound type variables. See
 -- notes at the top of the file.
 --
-compileSearchPattern :: TyEnv -> SchemaPattern -> SearchPattern
-compileSearchPattern tyEnv (SchemaPattern forallList tys) =
+compileSearchPattern :: Ty.TCIncremental -> SchemaPattern -> SearchPattern
+compileSearchPattern tcenv (SchemaPattern forallList tys) =
   let foralls = Set.fromList $ map (\(_pos, name) -> name) forallList
-      boundVars = ScopedMap.allKeysSet tyEnv
+      boundVars = Ty.getBoundTypenames tcenv
       -- treat '_' as a bound var to avoid assorted confusion
       boundVars' = Set.insert "_" boundVars
       oneType ty freeVarsSoFar =
