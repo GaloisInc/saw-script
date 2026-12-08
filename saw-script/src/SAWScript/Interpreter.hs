@@ -7170,7 +7170,7 @@ rawprimitives =
 
   , prim "llvm_compositional_extract"
     ("LLVMModule -> String -> String -> [LLVMSpec] -> Bool -> " <>
-     "LLVMSetup () -> ProofScript () -> TopLevel LLVMSpec")
+     "LLVMSetup () -> ProofScript () -> TopLevel (LLVMSpec, Term)")
     (pureVal llvm_compositional_extract)
     Experimental
     [ "Translate an LLVM function directly to a Term. The parameters of"
@@ -7185,7 +7185,8 @@ rawprimitives =
     , "The arguments are:"
     , "   1. <mod>: The LLVM module containing the function to extract."
     , "   2. <fn>: The name of the function to extract."
-    , "   3. <term-name>: The name of the Term to generate."
+    , "   3. <term-name>: A SAWCore-level name to bind the generated"
+    , "      Term. This can then e.g. be marked uninterpreted."
     , "   4. <ovs>: A list of overrides to use in the proof that the"
     , "      extracted function satisifies <spec>."
     , "   5. <check-path-sat>: Whether to perform path satisfiability"
@@ -7193,6 +7194,10 @@ rawprimitives =
     , "   6. <spec>: SAW specification for the extracted function."
     , "   7. <proof>: Proof script to use when verifying that the"
     , "      extracted function satisfies <spec>."
+    , ""
+    , "The return value contains:"
+    , "   1. <thm> The resulting theorem (of type LLVMSpec)."
+    , "   2. <term> The extracted Term."
     , ""
     , "For more flexibility, see 'llvm_verify'."
     ]

@@ -179,7 +179,6 @@ import SAWCoreWhat4.ReturnTrip
 import CryptolSAWCore.TypedTerm
 
 -- saw-script
-import SAWCentral.AST (Rebindable(ReadOnlyVar))
 import SAWCentral.Builtins (ghost_value)
 import SAWCentral.Proof
 import SAWCentral.Prover.SolverStats
@@ -380,8 +379,8 @@ llvm_compositional_extract ::
   Bool {- ^ check sat -} ->
   WithPos (LLVMSetupM ()) ->
   ProofScript () ->
-  TopLevel (SomeLLVM MS.ProvedSpec)
-llvm_compositional_extract (Some lm) nm func_name lemmas checkSat setupWithPos tactic =
+  TopLevel (SomeLLVM MS.ProvedSpec, TypedTerm)
+llvm_compositional_extract (Some lm) nm sawcore_name lemmas checkSat setupWithPos tactic =
   do let srcPos = setupWithPos ^. wpPos
      let setup = setupWithPos ^. wpVal
      start <- io getCurrentTime
@@ -450,7 +449,7 @@ llvm_compositional_extract (Some lm) nm func_name lemmas checkSat setupWithPos t
           when (not (closedTerm extracted_func)) $
             fail "Non-functional simulation summary."
 
-          let nmi = llvmQualName func_name
+          let nmi = llvmQualName sawcore_name
 
           extracted_func_const <-
             io $ scDefineConstant shared_context nmi extracted_func
@@ -489,22 +488,15 @@ llvm_compositional_extract (Some lm) nm func_name lemmas checkSat setupWithPos t
                 MS.csRetValue .~ extracted_ret_value &
                 MS.csPostState . MS.csPointsTos .~ extracted_post_state_points_tos
 
-          -- XXX could have a real position...
-          let pos = PosInternal "llvm_compositional_extract"
           typed_extracted_func_const <- io $ mkTypedTerm shared_context extracted_func_const
-          extendEnv
-              pos
-              func_name
-              ReadOnlyVar
-              Nothing             -- FUTURE: slot for doc string, could put something here
-              (VTerm typed_extracted_func_const)
 
           let lemmaSet = Set.fromList (map (view MS.psSpecIdent) lemmas')
 
           end <- io getCurrentTime
           let diff = diffUTCTime end start
           ps <- io (MS.mkProvedSpec MS.SpecProved extracted_method_spec stats vcs lemmaSet diff)
-          returnLLVMProof (SomeLLVM ps)
+          pf <- returnLLVMProof (SomeLLVM ps)
+          pure (pf, typed_extracted_func_const)
 
 setupValueAsVariable :: SetupValue (LLVM arch) -> Maybe (VarName, Term)
 setupValueAsVariable =
