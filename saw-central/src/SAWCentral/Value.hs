@@ -229,8 +229,9 @@ import SAWSupport.Position
 import qualified SAWSupport.ScopedMap as ScopedMap
 import SAWSupport.ScopedMap (ScopedMap)
 import qualified SAWSupport.Pretty as PPS (Opts, Doc, renderText, ppStringLiteral)
-import qualified SAWSupport.Console as Cons
 import qualified SAWSupport.ConsoleSupport as Cons (Fatal(..))
+
+import qualified SAWCore.Console as Cons
 
 import SAWCentral.Panic (panic)
 import SAWCentral.Trace (Trace)
@@ -1196,12 +1197,13 @@ io f = (TopLevel_ (liftIO f))
     handleFatal :: Cons.Fatal -> TopLevel a
     handleFatal (Cons.Fatal needTrace) = do
         when needTrace $ do
+            sc <- getSharedContext
             trace <- getStackTrace
             -- XXX: for now assume we are coming from inside a builtin
             let curpos = SS.PosInsideBuiltin
             let trace' = Trace.ppTrace trace curpos
             -- Caution: this is recursive. (But it can't come back here.)
-            io $ Cons.noteN $ "Stack trace:\n" <> trace'
+            io $ Cons.noteN sc $ "Stack trace:\n" <> trace'
         throwM (Cons.Fatal False)
 
     handleTopLevel :: SS.TopLevelException -> TopLevel a
