@@ -179,9 +179,10 @@ searchCmd str
      ro <- getTopLevelRO
      rw <- getTopLevelRW
      ppopts <- getPPOpts
+     let sc = rwSharedContext rw
      let opts = roOptions ro
      pat <- liftIO $
-         Loader.readSchemaPattern opts replFileName tcenv avail str
+         Loader.readSchemaPattern sc opts replFileName tcenv avail str
 
      let primsAvail = rwPrimsAvail rw
      let (varenv, _tyenv) = Ty.browse tcenv
@@ -311,10 +312,11 @@ typeOfCmd str
      ro <- getTopLevelRO
      rw <- getTopLevelRW
      ppopts <- getPPOpts
-     let opts = roOptions ro
+     let sc = rwSharedContext rw
+         opts = roOptions ro
          avail = rwPrimsAvail rw
      (schema, _expr) <- liftIO $
-         Loader.readExpression opts ppopts replFileName tcenv avail str
+         Loader.readExpression sc opts ppopts replFileName tcenv avail str
      liftIO $ TextIO.putStrLn $ ppSchema ppopts schema
 
 
@@ -414,14 +416,17 @@ executeSAWScriptText str = exceptionProtect $ do
   tlhook <- getTLHook
   pshook <- getPSHook
   ro <- getTopLevelRO
+  rw <- getTopLevelRW
   ppopts <- getPPOpts
-  let opts = roOptions ro
+  let sc = rwSharedContext rw
+      opts = roOptions ro
   -- XXX: for now use liftTopLevel as well as liftIO to make sure this uses
   -- TopLevel's MonadIO instance and therefore goes through the exception goo
   -- in Value.hs. That will make sure stack traces get printed from anything
   -- that blows up in the loader. (Note that while by default stack traces
   -- from here aren't particularly interesting, we might be in a nested REPL.)
-  stmts <- liftTopLevel $ liftIO $ Loader.readREPLTextUnchecked opts ppopts replFileName str
+  stmts <- liftTopLevel $ liftIO $
+          Loader.readREPLTextUnchecked sc opts ppopts replFileName str
   tcenv <- getTCIncremental
   mbPst <- getProofState
   tcenv' <- case mbPst of

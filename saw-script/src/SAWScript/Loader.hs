@@ -32,7 +32,8 @@ import Prettyprinter ((<+>))
 
 import qualified SAWSupport.Pretty as PPS
 import qualified SAWSupport.Position as PosSupport
-import qualified SAWSupport.Console as Cons
+import SAWCore.SharedTerm (SharedContext)
+import qualified SAWCore.Console as Cons
 
 import qualified SAWCentral.Position as Pos
 import SAWCentral.Position (Pos(..))
@@ -243,31 +244,31 @@ panicOnTyMsgs whoAmI (msgs, result) =
 --   Add HasCallStack because if the panic happens we'll want to know
 --   where we came from. XXX: figure out how to get rid of the panic
 --   and remove HasCallStack again.
-dispatchGenericMsgs :: HasCallStack => GenericResult a -> IO a
-dispatchGenericMsgs result =
+dispatchGenericMsgs :: HasCallStack => SharedContext -> GenericResult a -> IO a
+dispatchGenericMsgs sc result =
     case result of
         Left errs -> do
-            let pp (pos, msg) = Cons.errDP' pos msg
+            let pp (pos, msg) = Cons.errDP' sc pos msg
             mapM_ pp errs
-            Cons.checkFail
+            Cons.checkFail sc
             panic "dispatchGenericMsgs" ["checkFail didn't fail"]
         Right (msgs, tree) -> do
-            let pp (pos, msg) = Cons.warnP' pos msg
+            let pp (pos, msg) = Cons.warnP' sc pos msg
             mapM_ pp msgs
             pure tree
 
 -- | Handle a typechecker result in IO.
-dispatchTyMsgs :: TyResult a -> IO a
-dispatchTyMsgs (msgs, result) = do
+dispatchTyMsgs :: SharedContext -> TyResult a -> IO a
+dispatchTyMsgs sc (msgs, result) = do
     let dispatch msg = case msg of
-          Ty.Error pos msg' -> Cons.errDP' pos msg'
-          Ty.Warning pos msg' -> Cons.warnP' pos msg'
-          Ty.Notice pos msg' -> Cons.noteP' pos msg'
-          Ty.Comment pos msg' -> Cons.commentP' pos msg'
-          Ty.Annotation msg' -> Cons.commentN' msg'
+          Ty.Error pos msg' -> Cons.errDP' sc pos msg'
+          Ty.Warning pos msg' -> Cons.warnP' sc pos msg'
+          Ty.Notice pos msg' -> Cons.noteP' sc pos msg'
+          Ty.Comment pos msg' -> Cons.commentP' sc pos msg'
+          Ty.Annotation msg' -> Cons.commentN' sc msg'
     mapM_ dispatch msgs
     -- This crashes out if the above issued any errors
-    Cons.checkFail
+    Cons.checkFail sc
     pure result
 
 -- | Call `readAny` and panic if it generates any diagnostics.
@@ -276,9 +277,9 @@ readAnyPure ppopts fileName str eofName parser whoAmI =
     panicOnGenericMsgs ppopts whoAmI $ readAny fileName str eofName parser
 
 -- | Call `readAny` then `dispatchGenericMsgs`.
-readAnyIO :: FilePath -> Text -> Text -> Parser a -> IO a
-readAnyIO fileName str eofName parser =
-    dispatchGenericMsgs $ readAny fileName str eofName parser
+readAnyIO :: SharedContext -> FilePath -> Text -> Text -> Parser a -> IO a
+readAnyIO sc fileName str eofName parser =
+    dispatchGenericMsgs sc $ readAny fileName str eofName parser
 
 -- | Run the readAny result through the `Include` module to resolve
 --   @include@ statements.
@@ -287,9 +288,10 @@ readAnyIO fileName str eofName parser =
 --   returning the failure.
 --
 resolveIncludes ::
+    SharedContext ->
     Int -> SeenSet -> IncludePath -> Options -> PPS.Opts -> Inc.Processor a -> a -> IO a
-resolveIncludes depth seen incpath opts ppopts process tree =
-    process (includeFile depth seen incpath opts ppopts) tree
+resolveIncludes sc depth seen incpath opts ppopts process tree =
+    process (includeFile sc depth seen incpath opts ppopts) tree
 
 
 ------------------------------------------------------------
@@ -388,12 +390,12 @@ readTypedefPure lc tcenv name str =
 -- patterns, so no need to process includes in what we read.
 --
 readSchemaPattern ::
-    Options ->
+    SharedContext -> Options ->
     FilePath -> Ty.TCIncremental -> Set PrimitiveLifecycle -> Text ->
     IO SchemaPattern
-readSchemaPattern _opts fileName tcenv avail str = do
-  pat <- readAnyIO fileName str "end-of-line" parseSchemaPattern
-  dispatchTyMsgs $ Ty.checkSchemaPattern avail tcenv pat
+readSchemaPattern sc _opts fileName tcenv avail str = do
+  pat <- readAnyIO sc fileName str "end-of-line" parseSchemaPattern
+  dispatchTyMsgs sc $ Ty.checkSchemaPattern avail tcenv pat
 
 -- | Read an expression from a string. This is used by the
 --   :type REPL command.
@@ -403,16 +405,16 @@ readSchemaPattern _opts fileName tcenv avail str = do
 -- to resolve any that appear.
 --
 readExpression ::
-    Options -> PPS.Opts ->
+    SharedContext -> Options -> PPS.Opts ->
     FilePath -> Ty.TCIncremental -> Set PrimitiveLifecycle -> Text ->
     IO (Schema, Expr)
-readExpression opts ppopts fileName tcenv avail str = do
+readExpression sc opts ppopts fileName tcenv avail str = do
   seen <- emptySeenSet
   let incpath = (".", Options.importPath opts)
 
-  expr0 <- readAnyIO fileName str "end-of-line" parseExpression
-  expr1 <- resolveIncludes 0{-depth-} seen incpath opts ppopts Inc.processExpr expr0
-  expr <- Subshells.processExpr expr1
+  expr0 <- readAnyIO sc fileName str "end-of-line" parseExpression
+  expr1 <- resolveIncludes sc 0{-depth-} seen incpath opts ppopts Inc.processExpr expr0
+  expr <- Subshells.processExpr sc expr1
 
   -- XXX: it shouldn't be necessary to do this wrappery
   let pos = Pos.getPos expr
@@ -420,7 +422,7 @@ readExpression opts ppopts fileName tcenv avail str = do
 
   -- Throw away the updated type environment because we aren't actually
   -- declaring.
-  (decl', _tcenv') <- dispatchTyMsgs $ Ty.checkDecl ppopts avail tcenv decl
+  (decl', _tcenv') <- dispatchTyMsgs sc $ Ty.checkDecl ppopts avail tcenv decl
 
   let expr' = dDef decl'
       schema = case dType decl' of
@@ -441,22 +443,25 @@ readExpression opts ppopts fileName tcenv avail str = do
 --
 --   May produce more than one statement if the statement given is an
 --   @include@.
-readREPLTextUnchecked :: Options -> PPS.Opts -> FilePath -> Text -> IO [Stmt]
-readREPLTextUnchecked opts ppopts fileName str = do
+readREPLTextUnchecked ::
+    SharedContext -> Options -> PPS.Opts ->
+    FilePath -> Text ->
+    IO [Stmt]
+readREPLTextUnchecked sc opts ppopts fileName str = do
   seen <- emptySeenSet
   let incpath = (".", Options.importPath opts)
 
-  stmts0 <- readAnyIO fileName str "end-of-line" parseREPLText
-  stmts1 <- resolveIncludes 0{-depth-} seen incpath opts ppopts Inc.processStmts stmts0
-  Subshells.processStmts stmts1
+  stmts0 <- readAnyIO sc fileName str "end-of-line" parseREPLText
+  stmts1 <- resolveIncludes sc 0{-depth-} seen incpath opts ppopts Inc.processStmts stmts0
+  Subshells.processStmts sc stmts1
 
 -- | Find a file, potentially looking in a list of multiple search paths (as
 -- specified via the @SAW_IMPORT_PATH@ environment variable or
 -- @-i@/@--import-path@ command-line options). If the file was successfully
 -- found, return the full path. If not, fail by returning `Left`.
 --
-locateFile :: IncludePath -> FilePath -> IO FilePath
-locateFile (current, rawdirs) file = do
+locateFile :: SharedContext -> IncludePath -> FilePath -> IO FilePath
+locateFile sc (current, rawdirs) file = do
   -- Replace "." in the search path with the directory the current
   -- file came from, which might or might not be ".".
   let dirs = map adjust rawdirs
@@ -472,7 +477,7 @@ locateFile (current, rawdirs) file = do
                       "  Searched in directories:"
                   ] ++ map (\p -> "    " <> Text.pack p) dirs)
         -- XXX pass in the include position
-        Cons.errN msg
+        Cons.errN sc msg
     Just fname ->
       -- NB: Normalise the path name. The default SAW_IMPORT_PATH contains ".",
       -- and the behavior of filepath's 'normalise' function is to prepend a
@@ -484,9 +489,10 @@ locateFile (current, rawdirs) file = do
 -- | Load the 'Stmt's in a @.saw@ file.
 --   Doesn't run the typechecker (yet).
 includeFile ::
+    SharedContext -> 
     Int -> SeenSet -> IncludePath -> Options -> PPS.Opts -> FilePath -> Bool -> IO [Stmt]
-includeFile depth seen incpath opts ppopts fname once = do
-  fname' <- locateFile incpath fname
+includeFile sc depth seen incpath opts ppopts fname once = do
+  fname' <- locateFile sc incpath fname
 
   -- Absolutize and follow symlinks when checking whether we've
   -- already seen the file. This is essentially realpath(3) (though
@@ -506,11 +512,11 @@ includeFile depth seen incpath opts ppopts fname once = do
   alreadySeen <- seenSetMember absoluteName seen 
   if depth > 128 then
       -- XXX pass in the include position as well
-      Cons.errX $ "Maximum include depth exceeded"
+      Cons.errN sc $ "Maximum include depth exceeded"
   else if once && alreadySeen then do
       -- include_once and we've already seen this file
-      Cons.noteN $ "Skipping already-included file \"" <>
-                   Text.pack fname' <> "\""
+      Cons.noteN sc $ "Skipping already-included file \"" <>
+                      Text.pack fname' <> "\""
       pure []
   else do
       seenSetInsert absoluteName seen
@@ -518,12 +524,12 @@ includeFile depth seen incpath opts ppopts fname once = do
           current' = takeDirectory fname'
           incpath' = (current', dirs)
 
-      Cons.noteN $ "Loading file \"" <> Text.pack fname' <> "\""
+      Cons.noteN sc $ "Loading file \"" <> Text.pack fname' <> "\""
       ftext <- TextIO.readFile fname'
 
-      stmts0 <- wrapDir current' $ readAnyIO fname ftext "end-of-file" parseModule
-      stmts1 <- resolveIncludes (depth + 1) seen incpath' opts ppopts Inc.processStmts stmts0
-      Subshells.processStmts stmts1
+      stmts0 <- wrapDir current' $ readAnyIO sc fname ftext "end-of-file" parseModule
+      stmts1 <- resolveIncludes sc (depth + 1) seen incpath' opts ppopts Inc.processStmts stmts0
+      Subshells.processStmts sc stmts1
 
 -- | Find a file, potentially looking in a list of multiple search paths (as
 -- specified via the @SAW_IMPORT_PATH@ environment variable or
@@ -531,10 +537,10 @@ includeFile depth seen incpath opts ppopts fname once = do
 -- found, load it. If not, fail by returning `Left`.
 --
 -- Doesn't run the typechecker (yet).
-findAndLoadFileUnchecked :: Options -> PPS.Opts -> FilePath -> IO [Stmt]
-findAndLoadFileUnchecked opts ppopts fp = do
+findAndLoadFileUnchecked :: SharedContext -> Options -> PPS.Opts -> FilePath -> IO [Stmt]
+findAndLoadFileUnchecked sc opts ppopts fp = do
   let depth = 0
   seen <- emptySeenSet
   let incpath = (".", Options.importPath opts)
       once = False
-  includeFile depth seen incpath opts ppopts fp once
+  includeFile sc depth seen incpath opts ppopts fp once

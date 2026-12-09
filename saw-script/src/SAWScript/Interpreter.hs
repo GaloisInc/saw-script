@@ -1578,9 +1578,10 @@ interpretFile tlhook pshook tcenv0 file runMain =
     interp = do
       let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
 
+      sc <- getSharedContext
       opts <- getOptions
       ppopts <- getPPOpts
-      stmts <- io $ Loader.findAndLoadFileUnchecked opts ppopts file
+      stmts <- io $ Loader.findAndLoadFileUnchecked sc opts ppopts file
 
       -- Since #2807, to maintain the historical behavior of "main"
       -- we need to run any "main" _inside_ the pushdir/popdir pair
@@ -3310,19 +3311,21 @@ print_value v = do
 
 dump_file_AST :: BuiltinContext -> Options -> Text -> TopLevel ()
 dump_file_AST _bic opts filetxt = do
+    sc <- getSharedContext
     ppopts <- getPPOpts
     liftIO $ do
         let file = Text.unpack filetxt
-        stmts <- Loader.findAndLoadFileUnchecked opts ppopts file
+        stmts <- Loader.findAndLoadFileUnchecked sc opts ppopts file
         let dump = Dump.list $ map ASTDump.dumpStmt stmts
         mapM_ putStrLn $ Dump.renderString dump
 
 parser_printer_roundtrip :: BuiltinContext -> Options -> Text -> TopLevel ()
 parser_printer_roundtrip _bic opts filetxt = do
-    let file = Text.unpack filetxt
+    sc <- getSharedContext
     ppopts <- getPPOpts
     liftIO $ do
-      stmts <- Loader.findAndLoadFileUnchecked opts ppopts file
+      let file = Text.unpack filetxt
+      stmts <- Loader.findAndLoadFileUnchecked sc opts ppopts file
       PPS.renderStdout ppopts $ SS.prettyWholeModule stmts
 
 exec :: Text -> [Text] -> Text -> IO Text

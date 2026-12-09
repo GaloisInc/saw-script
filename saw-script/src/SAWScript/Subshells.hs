@@ -151,15 +151,15 @@ doing some other local bindings. I think we will just suck that up.
 
 module SAWScript.Subshells (processExpr, processStmts) where
 
-import Control.Exception (throwIO) -- XXX temporary
 import Control.Monad (unless)
 import qualified Data.IORef as IORef
 import Data.IORef (IORef)
 
-import SAWSupport.Console
-import SAWSupport.ConsoleSupport (Fatal(..))
 import SAWSupport.ScopedMap (ScopedMap)
 import qualified SAWSupport.ScopedMap as ScopedMap
+
+import SAWCore.SharedTerm (SharedContext)
+import SAWCore.Console
 
 import qualified SAWCentral.Position as Pos
 import SAWCentral.AST
@@ -183,16 +183,17 @@ data IsSubshell = IsSubshell | NotSubshell
 --   We also remember if we've already printed the long explanation,
 --   so it only comes out once.
 data Ctx = Ctx {
+    ctxSC :: SharedContext,
     ctxShadowed :: IORef (ScopedMap Name Bool),
     ctxExplained :: IORef Bool
 }
 
 -- | Create a new context.
-newctx :: IO Ctx
-newctx = do
+newctx :: SharedContext -> IO Ctx
+newctx sc = do
     shadowed <- IORef.newIORef $ ScopedMap.empty
     explained <- IORef.newIORef False
-    pure $ Ctx { ctxShadowed = shadowed, ctxExplained = explained }
+    pure $ Ctx { ctxSC = sc, ctxShadowed = shadowed, ctxExplained = explained }
 
 -- | Enter a new scope.
 pushScope :: Ctx -> IO ()
@@ -230,33 +231,25 @@ isShadowed ctx x = do
 -- | Reject an expression
 reject :: Ctx -> Expr -> IO Expr
 reject ctx e = do
+    let sc = ctxSC ctx
     let pos = Pos.getPos e
-    -- XXX: until we fix up the console handling, errDP will
-    -- exit, even though it isn't supposed to, and so the explanation
-    -- doesn't appear.
-    --errDP pos "Invalid use of subshell"
-    commentP pos "Error: Invalid use of subshell"
+    errDP sc pos "Invalid use of subshell"
     explained <- IORef.readIORef (ctxExplained ctx)
     unless explained $ do
-                 --------------------------------------------------------------------------------
-        noteN $ "The usage of the \"subshell\" and \"proof_subshell\" builtins is" <>
+        noteN sc $ "The usage of the \"subshell\" and \"proof_subshell\" builtins is" <>
                 " restricted."
-        noteN $ "In a block or at the top level, use these forms:"
-        noteN $ "   subshell ();"
-        noteN $ "   proof_subshell ();"
-        noteN $ "They may not be the final value of a block."
-        noteN $ "As a function argument, use these forms:"
-        noteN $ "   ... (subshell ()) ..."
-        noteN $ "   ... (proof_subshell ()) ..."
-        noteN $ "but note that the subshell will run in the caller's context."
+        noteN sc $ "In a block or at the top level, use these forms:"
+        noteN sc $ "   subshell ();"
+        noteN sc $ "   proof_subshell ();"
+        noteN sc $ "They may not be the final value of a block."
+        noteN sc $ "As a function argument, use these forms:"
+        noteN sc $ "   ... (subshell ()) ..."
+        noteN sc $ "   ... (proof_subshell ()) ..."
+        noteN sc $ "but note that the subshell will run in the caller's context."
         IORef.writeIORef (ctxExplained ctx) True
-    -- XXX: bail out directly. remove when we switch the above back to errDP.
-    throwIO (Fatal False)
-{-
     -- return a placeholder expression (doesn't matter what type it
     -- is, we'll bail before reaching the typechecker)
     pure $ Bool pos False
--}
 
 
 ------------------------------------------------------------
@@ -445,17 +438,17 @@ subshell'stmt ctx s0 = case s0 of
 -- External interface
 
 -- | Run the pass, and return an updated expression.
-processExpr :: Expr -> IO Expr
-processExpr e = do
-    ctx <- newctx
+processExpr :: SharedContext -> Expr -> IO Expr
+processExpr sc e = do
+    ctx <- newctx sc
     e' <- subshell'expr ctx e
-    checkFail
+    checkFail sc
     pure e'
 
 -- | Run the pass, and return an updated statement list.
-processStmts :: [Stmt] -> IO [Stmt]
-processStmts stmts = do
-    ctx <- newctx
+processStmts :: SharedContext -> [Stmt] -> IO [Stmt]
+processStmts sc stmts = do
+    ctx <- newctx sc
     stmts' <- mapM (subshell'stmt ctx) stmts
-    checkFail
+    checkFail sc
     pure stmts'
