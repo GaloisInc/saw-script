@@ -59,6 +59,7 @@ import qualified SAWCentral.Trace as Trace (empty)
 import SAWCore.Module (emptyModule)
 import SAWCore.Name (mkModuleName, DisplayNameEnv)
 import SAWCore.SharedTerm (SharedContext, mkSharedContext, scLoadModule, scGetPPOpts, scGetNamingEnv)
+import SAWCore.Console (scPrintMessages)
 
 import CryptolSAWCore.TypedTerm (TypedTerm, prettyTypedTerm, prettyTypedTermPure, CryptolModule)
 import qualified CryptolSAWCore.Pretty as CryPP
@@ -295,7 +296,11 @@ initialState readFileFn =
   -- silence prevents output on stdout, which suppresses defaulting
   -- warnings from the Cryptol type checker
   silence $ mkSharedContext >>= \sc -> withFileReader sc readFileFn $
-  do opts <- processEnv defaultOptions
+  do -- XXX: we should use scCollectMessages. But until we have a
+     -- systematic way to return the collected messages, it isn't
+     -- helpful.
+     scPrintMessages sc
+     opts <- processEnv defaultOptions
      CryptolSAW.scLoadPreludeModule sc
      CryptolSAW.scLoadCryptolModule sc
      let mn = mkModuleName ["SAWScript"]

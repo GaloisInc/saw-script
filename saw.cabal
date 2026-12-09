@@ -147,8 +147,9 @@ library saw-core
     random,
     template-haskell,
     text,
-    th-lift-instances,
     tf-random,
+    th-lift-instances,
+    time,
     transformers,
     transformers-compat,
     unordered-containers,
@@ -208,6 +209,7 @@ library saw-core
     SAWCore.Unique
     SAWCore.QualName
     SAWCore.Change
+    SAWCore.Console
   other-modules:
     SAWCore.Panic
 

@@ -109,6 +109,7 @@ import SAWCore.Name (mkModuleName)
 import SAWCore.Prim (rethrowEvalError)
 import SAWCore.Rewriter (emptySimpset)
 import SAWCore.SharedTerm
+import SAWCore.Console (scPrintMessages)
 import qualified CryptolSAWCore.CryptolEnv as CEnv
 import qualified CryptolSAWCore.GlobalCryptolEnv as CEnv
 
@@ -1700,6 +1701,7 @@ buildTopLevelEnv opts scriptArgv tlhook pshook = do
        let proxy = AIGProxy AIG.compactProxy
        let mn = mkModuleName ["SAWScript"]
        sc <- mkSharedContext
+       scPrintMessages sc
        CryptolSAW.scLoadPreludeModule sc
        CryptolSAW.scLoadCryptolModule sc
        scLoadModule sc (emptyModule mn)
