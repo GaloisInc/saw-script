@@ -194,6 +194,8 @@ jobs:
       want-docker-images: ${{ steps.settings.outputs.want-docker-images }}
       want-coverage: ${{ steps.settings.outputs.want-coverage }}
       want-source-archive: ${{ steps.settings.outputs.want-source-archive }}
+      want-isabelle-run: ${{ steps.diffs.outputs.want-isabelle-run }}
+      want-rocq-run: ${{ steps.diffs.outputs.want-rocq-run }}
 
       # other config outputs
       retention-days: ${{ steps.settings.outputs.retention-days }}
@@ -203,6 +205,23 @@ jobs:
         with:
           submodules: false
           fetch-depth: 0
+
+      - name: Inspect diffs to decide what needs to be done
+        id: diffs
+        env:
+          # Set this as a safety hook for git_retrieve_branch.
+          GIT_IS_FROM_CI: true
+        run: |
+          set -x
+          # First make sure we actually have the branch.
+          # (This assumes github.base_ref is a branch name, which it
+          # seems to be. Will likely explode if it turns out to be a
+          # commit hash or tag name.)
+          .github/ci.sh git_retrieve_branch "${{ github.base_ref }}"
+
+          # Now check the diffs
+          .github/ci.sh check_isabelle "${{ github.base_ref }}"
+          .github/ci.sh check_rocq "${{ github.base_ref }}"
 
       - name: Issue build settings
         id: settings
