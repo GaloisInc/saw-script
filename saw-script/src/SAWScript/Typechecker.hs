@@ -758,11 +758,11 @@ type PartResult a = ([Message], a)
 --   manifestation of the unhealthy codependent relationship with the
 --   interpreter.
 --
-runTI :: PPS.Opts -> Set PrimitiveLifecycle -> TCIncremental -> TI a ->
+runTI :: PPS.Opts -> TCIncremental -> TI a ->
          FullResult a
-runTI ppopts avail incr m =
+runTI ppopts incr m =
     let rw = RW {
-            tiIncremental = incr { tciPrimsAvail = avail },
+            tiIncremental = incr,
             tiMessages = []
         }
         ro = RO {
@@ -3586,12 +3586,11 @@ data StmtContext = InTopLevel | InProofScript
 --
 checkStmt ::
       PPS.Opts ->
-      Set PrimitiveLifecycle ->
       TCIncremental ->
       StmtContext ->
       Stmt ->
       FullResult Stmt
-checkStmt ppopts avail incr ctx stmt =
+checkStmt ppopts incr ctx stmt =
     -- XXX: we shouldn't need this position here.
     --
     -- The position is used as the position associated with the
@@ -3621,19 +3620,18 @@ checkStmt ppopts avail incr ctx stmt =
             InTopLevel -> TyCon prov TopLevel
             InProofScript -> TyCon prov ProofScript
     in
-    runTI ppopts avail incr (inferSingleStmt prov ctxtype stmt)
+    runTI ppopts incr (inferSingleStmt prov ctxtype stmt)
 
 -- | Check a single declaration. (This is an external interface.)
 --
 --   The third argument is the starting environment to use.
 checkDecl ::
       PPS.Opts ->
-      Set PrimitiveLifecycle ->
       TCIncremental ->
       Decl ->
       FullResult Decl
-checkDecl ppopts avail incr decl =
-    runTI ppopts avail incr (inferDecl ReadOnlyVar decl)
+checkDecl ppopts incr decl =
+    runTI ppopts incr (inferDecl ReadOnlyVar decl)
 
 -- | Check a found type (first `Schema` argument) against an expected
 --   type (second `Schema` argument) and return True if they can be
@@ -3665,7 +3663,7 @@ typesMatch ppopts avail incr name schema'found schema'expected =
         ty'expected <- unpack schema'expected
         matches (Pos.getPos ty'found) ty'found ty'expected
   in
-  let (_msgs, (b, _incr')) = runTI ppopts avail incr match in
+  let (_msgs, (b, _incr')) = runTI ppopts incr match in
   -- return match success/failure
   b
 
@@ -3761,7 +3759,7 @@ checkBuiltin ppopts lc incr fnName schema = do
           addVar fnName pos lc ReadOnlyVar schema magic
           pure schema
 
-    runTI ppopts defaultAvailable incr $ expandAvailability lc check
+    runTI ppopts incr $ expandAvailability lc check
 
 -- | Check a typedef, and add it to the environment. Used when
 --   constructing the builtin types table. (This is an external
@@ -3808,7 +3806,7 @@ checkTypedef ppopts lc incr name schema = do
                   let name' = PP.pretty name
                   recordError pos $ "Redefinition of type" <+> name'
 
-    runTI ppopts defaultAvailable incr $ expandAvailability lc check
+    runTI ppopts incr $ expandAvailability lc check
 
 -- | Add an abstract type to the environment, as used when constructing
 --   the builtin types table. (This is an external interface.)
@@ -3836,11 +3834,10 @@ addAbstractType name lc kind incr =
 --   Otherwise read-only, so does not return a new TCIncremental.
 --
 checkSchemaPattern ::
-      Set PrimitiveLifecycle ->
       TCIncremental ->
       SchemaPattern ->
       PartResult SchemaPattern
-checkSchemaPattern _avail _incr pat =
+checkSchemaPattern _incr pat =
     -- For the time being, do nothing -- we specifically don't want it
     -- to reject unbound/free type variables (see Search.hs for a
     -- discussion of why) or underapplied type constructors, so the
@@ -3854,6 +3851,17 @@ checkSchemaPattern _avail _incr pat =
     -- knowledge of its internals private here even though for now
     -- it's a nop.
     --
+    -- Note that because schema patterns are used for (only) :search,
+    -- and type names not recognized are treated as free type
+    -- variables, we want to recognize all type names in the user's
+    -- pattern regardless of whether they're officially hidden. It's
+    -- definitely confusing to search for a hidden type and retrieve
+    -- all kinds of unrelated stuff because it was treated as a match
+    -- variable instead. If we make this code do anything that
+    -- actually looks in the current environment, we want to make sure
+    -- to extend the current availability set to make everything
+    -- visible.
+
     ([], pat)
 
 -- | Do an extra push on the environment that we don't intend to ever

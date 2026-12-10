@@ -1398,7 +1398,6 @@ interpretTopStmt :: (InterpreterMonad m, ?rcx :: RunCtx) =>
   SS.Stmt ->
   m TCIncremental
 interpretTopStmt printBinds replTypingHacks tcenv stmt = do
-  avail <- liftTopLevel $ gets rwPrimsAvail
   ctx <- getMonadContext
 
   -- XXX shouldn't be typechecking one statement at a time
@@ -1406,7 +1405,7 @@ interpretTopStmt printBinds replTypingHacks tcenv stmt = do
       ppopts <- liftTopLevel $ getPPOpts
       let typingResults =
             if replTypingHacks then
-                let (msgs, result) = checkStmt ppopts avail tcenv ctx stmt in
+                let (msgs, result) = checkStmt ppopts tcenv ctx stmt in
                 let isError msg = case msg of
                         Ty.Error{} -> True
                         _ -> False
@@ -1424,7 +1423,7 @@ interpretTopStmt printBinds replTypingHacks tcenv stmt = do
                                 rstmt = SS.StmtBind spos (SS.PImplicit wpos wty) e'
                             in
                             let (msgs', result') =
-                                  checkStmt ppopts avail tcenv ctx rstmt
+                                  checkStmt ppopts tcenv ctx rstmt
                             in
                             if any isError msgs' then
                                 -- did not work, use original messages
@@ -1438,7 +1437,7 @@ interpretTopStmt printBinds replTypingHacks tcenv stmt = do
                 else
                     (msgs, result)
             else
-                checkStmt ppopts avail tcenv ctx stmt
+                checkStmt ppopts tcenv ctx stmt
       processTypeCheck typingResults
 
   case stmt' of
