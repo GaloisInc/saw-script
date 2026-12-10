@@ -92,6 +92,9 @@ type TyEnv = ScopedMap Name (PrimitiveLifecycle, NamedType)
 --   unchanged.
 --
 data TCIncremental = TCIncremental {
+    -- | The variable availability (lifecycle set)
+    tciPrimsAvail :: Set PrimitiveLifecycle,
+
     -- | The variable typing environment (variable name to type scheme)
     tciVarEnv :: VarEnv,
 
@@ -109,6 +112,7 @@ data TCIncremental = TCIncremental {
 -- | An initial, completely empty TCIncremental.
 initialTCIncremental :: TCIncremental
 initialTCIncremental = TCIncremental {
+    tciPrimsAvail = defaultAvailable,
     tciVarEnv = ScopedMap.empty,
     tciTyEnv = ScopedMap.empty,
     tciNextTypeIndex = 0,
@@ -598,6 +602,7 @@ cleanForCapture ppopts incr =
           -- We have substituted all unification vars away, so tciSubst
           -- can/should be empty, and we can start over at id 0.
           TCIncremental {
+              tciPrimsAvail = tciPrimsAvail incr,
               tciVarEnv = varenv'',
               tciTyEnv = tyenv'',
               tciNextTypeIndex = 0,
@@ -707,9 +712,6 @@ newtype TI a = TI { unTI :: ReaderT RO (StateT RW Identity) a }
 
 -- | The read-only portion
 data RO = RO {
-    -- | The variable availability (lifecycle set)
-    tiPrimsAvail :: Set PrimitiveLifecycle,
-
     -- | The prettyprinter options
     tiPPOpts :: PPS.Opts
 }
@@ -747,11 +749,10 @@ runTI :: PPS.Opts -> Set PrimitiveLifecycle -> TCIncremental -> TI a ->
          FullResult a
 runTI ppopts avail incr m =
     let rw = RW {
-            tiIncremental = incr,
+            tiIncremental = incr { tciPrimsAvail = avail },
             tiMessages = []
         }
         ro = RO {
-            tiPrimsAvail = avail,
             tiPPOpts = ppopts
         }
         (result, rw') = runState (runReaderT (unTI m) ro) rw
@@ -783,6 +784,11 @@ speculateTI m = do
 ------------------------------------------------------------
 -- TI monad ops
 
+-- | Get the lifecycle availability set
+getAvail :: TI (Set PrimitiveLifecycle)
+getAvail =
+  tciPrimsAvail <$> gets tiIncremental
+
 -- | Get the variable environment
 getVarEnv :: TI VarEnv
 getVarEnv =
@@ -798,6 +804,13 @@ getFullEnv :: TI (VarEnv, TyEnv)
 getFullEnv = do
   incr <- gets tiIncremental
   return (tciVarEnv incr, tciTyEnv incr)
+
+-- | Update the lifecycle availability set
+putAvail :: Set PrimitiveLifecycle -> TI ()
+putAvail avail = do
+  incr <- gets tiIncremental
+  let incr' = incr { tciPrimsAvail = avail }
+  modify (\rw -> rw { tiIncremental = incr' })
 
 -- | Update the variable environment
 putVarEnv :: VarEnv -> TI ()
@@ -924,17 +937,17 @@ recordComment pos msg = recordMessage $ Comment pos msg
 --   declarations.
 --
 expandAvailability :: PrimitiveLifecycle -> TI a -> TI a
-expandAvailability lc m =
+expandAvailability lc m = do
     let referentialAvail = Set.fromList $ case lc of
             Current -> [Current]
             WarnDeprecated -> [Current, WarnDeprecated]
             HideDeprecated -> [Current, WarnDeprecated, HideDeprecated]
             Experimental -> [Current, Experimental]
-    in
-    let expand avail =
-            Set.union avail referentialAvail
-    in
-    local (\ro -> ro { tiPrimsAvail = expand (tiPrimsAvail ro) }) m
+    avail <- getAvail
+    putAvail $ Set.union avail referentialAvail
+    result <- m
+    putAvail avail
+    pure result
 
 
 ------------------------------------------------------------
@@ -971,7 +984,7 @@ applyCurrentSubst t = do
 --   refers to something in the typedef collection that's not visible.
 resolveCurrentTypedefs :: Type -> TI Type
 resolveCurrentTypedefs t = do
-    avail <- asks tiPrimsAvail
+    avail <- getAvail
     s <- getTyEnv
     return $ Util.substituteTyVars avail s t
 
@@ -2090,7 +2103,7 @@ addAbstractTyVars vars = do
 inferVar :: Pos -> Text -> TI Type
 inferVar pos x = do
     let x' = PP.dquotes (PP.pretty x)
-    avail <- asks tiPrimsAvail
+    avail <- getAvail
     env <- getVarEnv
     case ScopedMap.lookup x env of
         Nothing -> do
@@ -2723,7 +2736,7 @@ inferPattern rebindable pat = do
                               recordError xpos $ "Cannot rebind" <+>
                                                  PP.pretty x <>
                                                  ":" <+> msg
-                        avail <- asks tiPrimsAvail
+                        avail <- getAvail
                         when (not $ Set.member lc avail) $
                             croak "A previous binding exists but is hidden"
                         oldt <- case tyscheme of
@@ -2783,7 +2796,7 @@ checkPattern rebindable t pat = do
 -- refers to something not visible in the environment.
 addTypedef :: Name -> Type -> PrimitiveLifecycle -> TI ()
 addTypedef a ty lc = do
-    avail <- asks tiPrimsAvail
+    avail <- getAvail
     env <- getTyEnv
     let ty' = Util.substituteTyVars avail env ty
         env' = ScopedMap.insert a (lc, ConcreteType ty') env
@@ -2994,7 +3007,7 @@ inferStmt atSyntacticTopLevel blockprov ctx s =
                     -- enable_experimental or enable_deprecated must
                     -- be blocked.
                     let a' = PP.pretty a
-                    avail <- asks tiPrimsAvail
+                    avail <- getAvail
                     let addendum =
                           if Set.member lc avail then ""
                           else " (which is not currently visible)"
@@ -3449,7 +3462,7 @@ checkType kindExpected0 ty0 = do
                     lc = WarnDeprecated
                     kindFound = kindStarToStar
 
-                avail <- lift $ asks tiPrimsAvail
+                avail <- lift getAvail
                 if Set.member lc avail then do
                     recordWarning' pos $ "Type is deprecated:" <+> x
                     checkKind prov kindFound
@@ -3464,7 +3477,7 @@ checkType kindExpected0 ty0 = do
                     throwError pos
 
             TyVar prov x -> do
-                avail <- lift $ asks tiPrimsAvail
+                avail <- lift getAvail
                 tyenv <- lift $ getTyEnv
                 case ScopedMap.lookup x tyenv of
                     Nothing -> do
