@@ -590,17 +590,18 @@ jobs:
             label: "Build"
 
             # Default OS, newer-newer GHC
-            # Specifically don't run the test suite, as it doesn't
-            # work on 9.10.
-          - os: ubuntu-24.04
-            ghc: "9.10.3"
-            cabal: "3.14.1.0"
-            haddock: true
-            run-integration-tests: false
-            run-other-tests: false
-            allow-test-failures: false
-            hpc: false
-            label: "Build"
+            # Don't run this at all; the test suite doesn't work on
+            # 9.10, and while we could build it, the resulting cabal
+            # cache wastes material amounts of space.
+          #- os: ubuntu-24.04
+          #  ghc: "9.10.3"
+          #  cabal: "3.14.1.0"
+          #  haddock: true
+          #  run-integration-tests: false
+          #  run-other-tests: false
+          #  allow-test-failures: false
+          #  hpc: false
+          #  label: "Build"
 
             # Default OS, newer-newer-newer GHC
           - os: ubuntu-24.04
