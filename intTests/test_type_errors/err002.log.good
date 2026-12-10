@@ -1,4 +1,4 @@
-Loading file "err002.saw"
+Note: Loading file "err002.saw"
 err002.saw:5:44-5:57: Error: Type mismatch.
     Expected: String
     Found:    [LLVMType]

@@ -1,4 +1,4 @@
-Loading file "args002.saw"
+Note: Loading file "args002.saw"
 args002.saw:5:14-5:15: Error: Mismatched named parameters.
     Missing from () -> a?Int -> b?Int -> c?Int -> Int:
        d : Int

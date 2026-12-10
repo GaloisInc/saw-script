@@ -1,4 +1,4 @@
-Loading file "test06.saw"
+Note: Loading file "test06.saw"
 x=a
 test06.saw:8:16-8:17: Error: Type mismatch.
     Expected: Int

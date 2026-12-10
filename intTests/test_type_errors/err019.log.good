@@ -1,4 +1,4 @@
-Loading file "err019.saw"
+Note: Loading file "err019.saw"
 err019.saw:5:11-5:12: Error: Type mismatch.
     Expected: (Int, Int, Int, Int)
     Found:    (Int, Int, Int)

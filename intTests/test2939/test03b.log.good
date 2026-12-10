@@ -1,4 +1,4 @@
-Loading file "test03b.saw"
+Note: Loading file "test03b.saw"
 Stack trace:
    (builtin) in trivial
    test03b.saw:9:4-9:11 in (callback)

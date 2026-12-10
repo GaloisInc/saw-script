@@ -1,4 +1,4 @@
-Loading file "coreparser002.saw"
+Note: Loading file "coreparser002.saw"
 Stack trace:
    (builtin) in load_sawcore_from_file
    coreparser002.saw:2:1-2:47 (at top level)

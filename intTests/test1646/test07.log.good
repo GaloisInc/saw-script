@@ -1,4 +1,4 @@
-Loading file "test07.saw"
+Note: Loading file "test07.saw"
 test07.saw:4:4-4:26: Error: Invalid use of 'rebindable'
    let rebindable x = "a";
    ^^^^^^^^^^^^^^^^^^^^^^

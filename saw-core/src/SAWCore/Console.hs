@@ -980,13 +980,13 @@ consoleInternalWarnX sc msg = say sc MsgNeedsPos $ "Warning: " <> msg
 -- XXX: but not quite yet: it creates a huge test footprint.
 
 noteN :: SharedContext -> Text -> IO ()
-noteN sc msg = say sc MsgIsReady {- $ "Notice: " <> -} msg
+noteN sc msg = say sc MsgIsReady $ "Note: " <> msg
 
 noteP :: SharedContext -> IsPosition pos => pos -> Text -> IO ()
-noteP sc pos msg = say sc MsgIsReady $ addPos pos {- $ "Notice: " <> -} msg
+noteP sc pos msg = say sc MsgIsReady $ addPos pos $ "Note: " <> msg
 
 consoleInternalNoteX :: SharedContext -> Text -> IO ()
-consoleInternalNoteX sc msg = say sc MsgNeedsPos {- $ "Notice: " <> -} msg
+consoleInternalNoteX sc msg = say sc MsgNeedsPos $ "Note: " <> msg
 
 -- Comments
 

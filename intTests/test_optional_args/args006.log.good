@@ -1,4 +1,4 @@
-Loading file "args006.saw"
+Note: Loading file "args006.saw"
 plop quack
 plop honk
 args006.saw:13:13-13:17: Error: Mismatched named parameters.

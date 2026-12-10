@@ -1,4 +1,4 @@
-Loading file "test.saw"
+Note: Loading file "test.saw"
 An example of a correct proof that locally uses a false assumption
 Theorem (let { _x`1 = EqTrue False; } in _x`1 -> _x`1)
 An example of a correct proof that locally uses a variable of an empty type

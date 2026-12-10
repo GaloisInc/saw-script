@@ -1,5 +1,5 @@
-Loading file "Recursion.saw"
-Loading file "saw/isa_test.saw"
+Note: Loading file "Recursion.saw"
+Note: Loading file "saw/isa_test.saw"
 Successfully translated theory Recursion
 Translation successful. Generating theory files...
 Generating Recursion.thy

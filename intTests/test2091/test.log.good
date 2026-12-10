@@ -1,4 +1,4 @@
-Loading file "test.saw"
+Note: Loading file "test.saw"
 
 llvm_extract
 bvNat 32 42

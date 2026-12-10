@@ -1,4 +1,4 @@
-Loading file "testNewTypes.saw"
+Note: Loading file "testNewTypes.saw"
 {x = True}
 {x = True}
 
@@ -6,7 +6,7 @@ errors follow:
 
 Error: Cryptol: [error] at testNewTypes.saw:9:25--9:26
     Type not in scope: T
-Stack trace:
+Note: Stack trace:
    (builtin) in (callback)
    (builtin) in fails
    testNewTypes.saw:9:1-9:31 (at top level)
@@ -14,7 +14,7 @@ Stack trace:
 (Failure was expected, continuing)
 Error: Cryptol: [error] at testNewTypes.saw:12:20--12:21
     Value not in scope: T
-Stack trace:
+Note: Stack trace:
    (builtin) in (callback)
    (builtin) in fails
    testNewTypes.saw:12:1-12:31 (at top level)

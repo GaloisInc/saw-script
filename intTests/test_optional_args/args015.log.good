@@ -1,4 +1,4 @@
-Loading file "args015.saw"
+Note: Loading file "args015.saw"
 args015.saw:3:23-3:24: Warning: Redeclaration of x
 let f x?=3 () = let g x?=4 () = x in g;
                       ^

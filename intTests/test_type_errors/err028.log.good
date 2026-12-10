@@ -1,4 +1,4 @@
-Loading file "err028.saw"
+Note: Loading file "err028.saw"
 err028.saw:5:9-5:15: Error: Kind mismatch: expected * -> * but found *
 let x : String Int = "abc";
         ^^^^^^

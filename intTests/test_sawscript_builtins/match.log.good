@@ -1,4 +1,4 @@
-Loading file "match.saw"
+Note: Loading file "match.saw"
 caseSatResult:
 ("sat", True)
 unsat

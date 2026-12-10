@@ -1,4 +1,4 @@
-Loading file "test01.saw"
+Note: Loading file "test01.saw"
 Lemma:
 Theorem ((x : Bool)
 -> EqTrue (ecEq Bool PEqBit (ecAnd Bool PLogicBit x True) x))

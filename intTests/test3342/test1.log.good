@@ -1,4 +1,4 @@
-Loading file "test1.saw"
+Note: Loading file "test1.saw"
 == Anticipated failure message ==
 Stack trace:
    (builtin) in (callback)

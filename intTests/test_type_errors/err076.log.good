@@ -1,4 +1,4 @@
-Loading file "err076.saw"
+Note: Loading file "err076.saw"
 err076.saw:8:13-8:35: Error: Inaccessible type: "__DEPRECATED_TYPEDEF__"
 typedef t = __DEPRECATED_TYPEDEF__;
             ^^^^^^^^^^^^^^^^^^^^^^

@@ -1,4 +1,4 @@
-Loading file "test06c.saw"
+Note: Loading file "test06c.saw"
 eq_refl_bool:
 Theorem ((x : Bool)
 -> EqTrue (ecEq Bool PEqBit x x))

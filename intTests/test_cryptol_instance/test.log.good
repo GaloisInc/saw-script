@@ -1,4 +1,4 @@
-Loading file "test.saw"
+Note: Loading file "test.saw"
 let { _x`1 = TCNum 2; } in example _x`1 (Refl Num _x`1)
 let { _x`1 = TCNum 8;
       _x`2 = seq _x`1 Bool;

@@ -1,4 +1,4 @@
-Loading file "Inf.saw"
+Note: Loading file "Inf.saw"
 [error] Errors raised while translating theory Inf
 [error] Errors raised during translation:
 [error] cryptol/Inf.cry:1:1--1:1

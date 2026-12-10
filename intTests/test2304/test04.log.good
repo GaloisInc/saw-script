@@ -1,4 +1,4 @@
-Loading file "test04.saw"
+Note: Loading file "test04.saw"
 ("a", \(u1283 : isort 0) ->
         \(_P : PLiteral u1283) -> ecNumber (TCNum 3) u1283 _P)
 ("b", \(u1285 : isort 0) ->

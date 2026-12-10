@@ -1,8 +1,8 @@
-Loading file "leak03.saw"
+Note: Loading file "leak03.saw"
 this should fail
 Error: Cryptol: [error] at leak03.saw:8:54--8:59
     Value not in scope: quack
-Stack trace:
+Note: Stack trace:
    (builtin) in (callback)
    (builtin) in fails
    leak03.saw:8:20-8:77 in (callback)
@@ -16,7 +16,7 @@ Stack trace:
 this should also fail
 Error: Cryptol: [error] at leak03.saw:14:13--14:18
     Value not in scope: quack
-Stack trace:
+Note: Stack trace:
    (builtin) in bar
    leak03.saw:20:8-20:14 in (callback)
    (builtin) in fails

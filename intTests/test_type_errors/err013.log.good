@@ -1,4 +1,4 @@
-Loading file "err013.saw"
+Note: Loading file "err013.saw"
 err013.saw:12:33-12:35: Error: Occurs check failure.
     Cannot unify t.1 with [t.1] because t.1 appears within [t.1].
     Expected: t.1

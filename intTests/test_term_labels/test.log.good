@@ -1,4 +1,4 @@
-Loading file "test.saw"
+Note: Loading file "test.saw"
 (x : Nat)
 -> (y : Nat)
 -> (z : Nat)

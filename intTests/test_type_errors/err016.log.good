@@ -1,4 +1,4 @@
-Loading file "err016.saw"
+Note: Loading file "err016.saw"
 err016.saw:12:13-12:14: Error: Too many arguments to function "f" of type Int -> Int
 let y = f 3 4;
             ^

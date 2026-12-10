@@ -1,4 +1,4 @@
-Loading file "test.saw"
+Note: Loading file "test.saw"
 Stack trace:
    (builtin) in llvm_fresh_cryptol_var
    test.saw:16:9-16:50 in foo_spec

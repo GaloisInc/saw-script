@@ -1,4 +1,4 @@
-Loading file "err002.saw"
+Note: Loading file "err002.saw"
 Stack trace:
    (builtin) in addsimps
    err002.saw:7:11-7:34 (at top level)

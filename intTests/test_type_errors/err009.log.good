@@ -1,4 +1,4 @@
-Loading file "err009.saw"
+Note: Loading file "err009.saw"
 err009.saw:4:1-4:44: Error: Monadic bind with the wrong monad; found LLVMSetup but expected TopLevel
 x <- llvm_fresh_cryptol_var "foo" {| [8] |};
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

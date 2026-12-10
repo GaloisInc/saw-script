@@ -1,4 +1,4 @@
-Loading file "err035.saw"
+Note: Loading file "err035.saw"
 err035.saw:5:9-5:19: Error: Kind mismatch: expected * -> * but found *
 let x : { a: Int } Int = { a = 3 };
         ^^^^^^^^^^

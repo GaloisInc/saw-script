@@ -1,3 +1,3 @@
-Loading file "lexer003.saw"
+Note: Loading file "lexer003.saw"
 lexer003.saw:3:9-3:11: Error: Unclosed Cryptol block
 FAILED

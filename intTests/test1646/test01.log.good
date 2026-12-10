@@ -1,4 +1,4 @@
-Loading file "test01.saw"
+Note: Loading file "test01.saw"
 x=a
 test01.saw:8:5-8:6: Warning: Redeclaration of x
 let x = "b";

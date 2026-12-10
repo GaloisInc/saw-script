@@ -1,4 +1,4 @@
-Loading file "err034.saw"
+Note: Loading file "err034.saw"
 err034.saw:5:9-5:17: Error: Kind mismatch: expected * -> * -> * but found * -> *
 let x : TopLevel Int Int = return 0;
         ^^^^^^^^

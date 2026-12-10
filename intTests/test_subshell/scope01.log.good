@@ -1,4 +1,4 @@
-Loading file "scope01.saw"
+Note: Loading file "scope01.saw"
 scope01.saw:20:5-20:6: Warning: Redeclaration of x
 let x = 5;
     ^
