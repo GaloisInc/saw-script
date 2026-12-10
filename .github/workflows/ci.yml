@@ -1056,11 +1056,13 @@ jobs:
 # the "jobs:" line in the "job config" section above.
 
   rocq-setup:
+    needs: [config]
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
+    if: needs.config.outputs.want-rocq-run == 'true'
     outputs:
       ocaml-version: ${{ steps.settings.outputs.ocaml-version }}
     steps:
@@ -1148,6 +1150,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
+    if: needs.config.outputs.want-rocq-run == 'true'
     steps:
       - name: Check out the repository with submodules
         uses: actions/checkout@v7
@@ -1237,6 +1240,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04]
     runs-on: ${{ matrix.os }}
+    if: needs.config.outputs.want-isabelle-run == 'true'
     defaults:
       run:
         shell: bash
