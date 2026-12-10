@@ -338,7 +338,6 @@ initialState readFileFn =
                 , rwTheoremDB = emptyTheoremDB
                 , rwSharedContext = sc
                 , rwJVMTrans = jvmTrans
-                , rwPrimsAvail = mempty
                 , rwSMTArrayMemoryModel = False
                 , rwProfilingFile = Nothing
                 , rwCrucibleAssertThenAssume = False

@@ -81,7 +81,7 @@ import qualified SAWCentral.Trace as Trace
 import qualified SAWCentral.Position as SS
 import qualified SAWCentral.AST as SS
 import qualified SAWCentral.ASTDump as ASTDump
-import SAWCentral.AST (Import(..), PrimitiveLifecycle(..), defaultAvailable)
+import SAWCentral.AST (Import(..), PrimitiveLifecycle(..))
 import SAWCentral.Bisimulation
 import SAWCentral.Builtins
 import qualified SAWScript.Loader as Loader
@@ -861,7 +861,6 @@ applyValues pos funinfo fun args =
 -- | Look up a variable in the environment.
 lookupVar :: SS.Name -> TopLevel Value
 lookupVar x = do
-    avail <- gets rwPrimsAvail
     Environ varenv _cryenv <- gets rwEnviron
     rbenv <- gets rwRebindables
     let info = case ScopedMap.lookup x varenv of
@@ -877,12 +876,7 @@ lookupVar x = do
             panic "interpretExpr" [
                 "Read of unknown variable " <> x
             ]
-        Just (lc, v) -> do
-            unless (Set.member lc avail) $
-                -- This case is also rejected by the typechecker
-                panic "interpretExpr" [
-                     "Read of inaccessible variable " <> x
-                ]
+        Just (_lc, v) ->
             pure v
 
 -- Eval an expression.
@@ -960,8 +954,6 @@ interpretExpr expr =
                 Nothing -> panic "interpretExpr" ["subshell missing type env"]
                 Just env -> env
           let x = "subshell"
-          -- Look it up in the environment to check if it's available
-          _v <- lookupVar x
           -- Look up the type (of subshell itself) in the typing environment
           -- to avoid hardcoding it. (This is used only to feed toValue)
           let ty' = case Ty.lookupValue x tcenv of
@@ -983,8 +975,6 @@ interpretExpr expr =
                 Nothing -> panic "interpretExpr" ["proof_subshell missing type env"]
                 Just env -> env
           let x = "proof_subshell"
-          -- Look it up in the environment to check if it's available
-          _v <- lookupVar x
           -- Look up the type (of subshell itself) in the typing environment
           -- to avoid hardcoding it. (This is used only to feed toValue)
           let ty' = case Ty.lookupValue x tcenv of
@@ -1740,7 +1730,6 @@ buildTopLevelEnv opts scriptArgv tlhook pshook = do
                    , rwSolverCache = mb_cache
                    , rwTheoremDB = emptyTheoremDB
                    , rwJVMTrans   = jvmTrans
-                   , rwPrimsAvail = defaultAvailable
                    , rwSMTArrayMemoryModel = False
                    , rwCrucibleAssertThenAssume = False
                    , rwProfilingFile = Nothing
@@ -2758,12 +2747,15 @@ instance FromValue Yo.YosysTheorem where
 ------------------------------------------------------------
 -- Primitives
 
-add_primitives :: PrimitiveLifecycle -> BuiltinContext -> Options -> TopLevel ()
-add_primitives lc _bic _opts = do
-  rw <- getTopLevelRW
-  putTopLevelRW rw {
-    rwPrimsAvail = Set.insert lc (rwPrimsAvail rw)
-  }
+-- | Enable one of the lifecycle states that's disabled by default.
+--
+--   This doesn't actually do anything any more; lifecycle states are
+--   handled entirely in the typechecker. However, the builtins need
+--   to remain in the builtins table as nops.
+--
+add_primitives :: PrimitiveLifecycle -> TopLevel ()
+add_primitives _lc =
+  pure ()
 
 -- The subshell command.
 --
@@ -3824,12 +3816,12 @@ rawprimitives =
     ]
 
   , prim "enable_experimental" "TopLevel ()"
-    (bicVal (add_primitives Experimental))
+    (pureVal (add_primitives Experimental))
     Current
     [ "Enable the use of experimental commands." ]
 
   , prim "enable_deprecated"   "TopLevel ()"
-    (bicVal (add_primitives HideDeprecated))
+    (pureVal (add_primitives HideDeprecated))
     Current
     [ "Enable the use of deprecated commands. When commands are first"
     , "deprecated they generate warnings. At a later stage they become"

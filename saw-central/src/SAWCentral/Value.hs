@@ -213,7 +213,6 @@ import Control.Monad.Trans.Class (MonadTrans(lift))
 import Data.List.Extra ( dropEnd )
 import qualified Data.Map as Map
 import Data.Map ( Map )
-import Data.Set ( Set )
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Parameterized.Some
@@ -1114,7 +1113,6 @@ data TopLevelRW =
   -- , rwCrucibleLLVMCtx :: Crucible.LLVMContext
   , rwJVMTrans :: CJ.JVMContext
   -- ^ crucible-jvm: Handles and info for classes that have already been translated
-  , rwPrimsAvail :: Set SS.PrimitiveLifecycle
   , rwSMTArrayMemoryModel :: Bool
   , rwCrucibleAssertThenAssume :: Bool
   , rwProfilingFile :: Maybe FilePath
