@@ -311,6 +311,9 @@ git_retrieve_branch() {
 # something changed for them to chew on.
 #
 # If there is no such base reference, assume we should run the job.
+#
+# Also, check for diffs in the CI config, in case those changes
+# affect the jobs we're trying to gate.
 check_diff() {
     local baseref="$1"
     local subtree="$2"
@@ -327,6 +330,11 @@ check_diff() {
             # Caution: git diff accepts -q, but ignores it. You need
             # to use --quiet.
             echo "check_diff: baseref is $baseref"
+            if ! git diff --quiet -r "$baseref" -- .github; then
+                echo "check_diff: $2: Diffs in .github"
+                output "$varname" true
+                return 0
+            fi
             if git diff --quiet -r "$baseref" -- "$subtree"; then
                 echo "check_diff: $2: Clean"
                 output "$varname" false
