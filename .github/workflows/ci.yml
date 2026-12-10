@@ -1273,17 +1273,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y curl perl
 
-      - name: Restore cached Isabelle user directory
-        id: cache-isabelle-restore
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.isabelle/contrib
-            ~/.isabelle/heaps
-          key: ${{ runner.os }}-isabelle-${{ env.ISABELLE_COMMIT }}-afp-${{ env.AFP_COMMIT }}
-          restore-keys: |
-            ${{ runner.os }}-isabelle-
-
       - name: Initialize Isabelle components
         run: ./isabelle/Admin/init
 
@@ -1302,15 +1291,6 @@ jobs:
         run: |
           isabelle components -u "$PWD/otherTests/saw-core-isabelle"
           isabelle build Cryptol_Tests
-
-      - name: Update cached Isabelle user directory
-        if: always()
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ~/.isabelle/contrib
-            ~/.isabelle/heaps
-          key: ${{ steps.cache-isabelle-restore.outputs.cache-primary-key }}
 
   saw-remote-api-tests:
     name: "saw-remote-api-tests (${{ matrix.name }} on ${{ matrix.os }})"
