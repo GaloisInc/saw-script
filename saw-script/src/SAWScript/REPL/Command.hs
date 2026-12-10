@@ -178,8 +178,7 @@ searchCmd str
      -- enable_experimental or enable_deprecated is in effect, and
      -- report hidden matches. We only use the availability set to
      -- decide whether the matches we find are hidden or not.
-     let primsAvail = rwPrimsAvail rw
-     let (varenv, _tyenv) = Ty.browse tcenv
+     let (primsAvail, varenv, _tyenv) = Ty.browse' tcenv
 
      let search = compileSearchPattern tcenv pat
          check (_pos, lc, _rb, ty) =

@@ -28,6 +28,7 @@ module SAWScript.Typechecker
     , checkSchemaPattern
     , freezeBuiltins
     , browse
+    , browse'
     , getBoundTypenames
     , lookupValue
     ) where
@@ -3893,12 +3894,29 @@ freezeBuiltins incr =
 -- | Return the contents of the environment in an interrogable form
 --   for user-facing use like :env.
 --
+--   Variant version that doesn't filter by visibility.
+browse' ::
+    TCIncremental ->
+    (Set PrimitiveLifecycle, ExternalVarEnv, ExternalTyEnv)
+browse' incr =
+    let avail =
+            tciPrimsAvail incr
+        varenv =
+            let prune (pos, lc, rb, ty, _magic) = (pos, lc, rb, ty) in
+            ScopedMap.map prune $ tciVarEnv incr
+        tyenv =
+            tciTyEnv incr
+    in
+    (avail, varenv, tyenv)
+
+-- | Return the contents of the environment in an interrogable form
+--   for user-facing use like :env.
+--
 --   For now, we'll return the internal maps, but drop the "magic"
 --   field from the variable environment.
 --
---   FUTURE: we could filter by visibility here instead. Also FUTURE:
---   this is the place to do it if we want to do something special
---   with loose unresolved unification vars so they print more
+--   FUTURE: this is the place to do it if we want to do something
+--   special with loose unresolved unification vars so they print more
 --   helpfully in the REPL commands.
 --
 --   `browse` is, specifically, used by:
@@ -3911,13 +3929,16 @@ browse ::
     TCIncremental ->
     (ExternalVarEnv, ExternalTyEnv)
 browse incr =
-    let varenv =
-            let prune (pos, lc, rb, ty, _magic) = (pos, lc, rb, ty) in
-            ScopedMap.map prune $ tciVarEnv incr
-        tyenv =
-            tciTyEnv incr
+    let (avail, varenv, tyenv) = browse' incr in
+    let varenv' =
+          let keep (_pos, lc, _rb, _ty) = Set.member lc avail in
+          ScopedMap.filter keep varenv
     in
-    (varenv, tyenv)
+    let tyenv' =
+          let keep (lc, _nt) = Set.member lc avail in
+          ScopedMap.filter keep tyenv
+    in
+    (varenv', tyenv')
 
 -- | Get all the type names (both typedefs and abstract types) in scope.
 --
