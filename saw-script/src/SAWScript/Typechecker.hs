@@ -907,6 +907,35 @@ recordError pos msg = recordMessage $ Error pos msg
 recordWarning pos msg = recordMessage $ Warning pos msg
 recordComment pos msg = recordMessage $ Comment pos msg
 
+-- | Expand the set of available objects based on the current
+--   lifecycle. This is for checking the bodies of declarations: an
+--   experimental function is allowed to refer to other experimental
+--   functions, or experimental types, even if enable_experimental
+--   hasn't been used. However, it's poor form to have
+--   non-experimental objects refer to experimental ones.
+--
+--   (This could perhaps be refined. It is probably ok for a
+--   nonexperimental function to use experimental functions in its
+--   body, just not to have anything experimental in its interface.)
+--
+--   For the time being this is used only when processing builtins. If
+--   we give the user the ability to declare their own experimental or
+--   deprecated objects, we might want to extend this logic to all
+--   declarations.
+--
+expandAvailability :: PrimitiveLifecycle -> TI a -> TI a
+expandAvailability lc m =
+    let referentialAvail = Set.fromList $ case lc of
+            Current -> [Current]
+            WarnDeprecated -> [Current, WarnDeprecated]
+            HideDeprecated -> [Current, WarnDeprecated, HideDeprecated]
+            Experimental -> [Current, Experimental]
+    in
+    let expand avail =
+            Set.union avail referentialAvail
+    in
+    local (\ro -> ro { tiPrimsAvail = expand (tiPrimsAvail ro) }) m
+
 
 ------------------------------------------------------------
 -- Instantiation of foralls
@@ -3685,14 +3714,7 @@ checkBuiltin ppopts lc incr fnName schema = do
           addVar fnName pos lc ReadOnlyVar schema
           pure schema
 
-    -- The set of lifecycle states we can refer to is a function of the
-    -- lifecycle state we're declaring in.
-    let avail = Set.fromList $ case lc of
-          Current -> [Current]
-          WarnDeprecated -> [Current, WarnDeprecated]
-          HideDeprecated -> [Current, WarnDeprecated, HideDeprecated, Experimental]
-          Experimental -> [Current, Experimental]
-    runTI ppopts avail incr check
+    runTI ppopts defaultAvailable incr $ expandAvailability lc check
 
 -- | Check a typedef, and add it to the environment. Used when
 --   constructing the builtin types table. (This is an external
@@ -3739,12 +3761,7 @@ checkTypedef ppopts lc incr name schema = do
                   let name' = PP.pretty name
                   recordError pos $ "Redefinition of type" <+> name'
 
-    let avail = Set.fromList $ case lc of
-            Current -> [Current]
-            WarnDeprecated -> [Current, WarnDeprecated]
-            HideDeprecated -> [Current, WarnDeprecated, HideDeprecated]
-            Experimental -> [Current, Experimental]
-    runTI ppopts avail incr check
+    runTI ppopts defaultAvailable incr $ expandAvailability lc check
 
 -- | Add an abstract type to the environment, as used when constructing
 --   the builtin types table. (This is an external interface.)
