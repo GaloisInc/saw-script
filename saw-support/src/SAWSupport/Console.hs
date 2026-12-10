@@ -31,6 +31,18 @@ scaffolding and expected to go away in the long run. `IO` by itself
 doesn't provide adequate infrastructure to collect messages, only to
 print them, and the latter isn't good enough for the remote API.
 
+Update: as of 20261210 there is now also a "SAWCore.Console" that
+provides essentially the same interface, except that all the functions
+take an additional @SharedContext@ argument. Use that interface when
+working directly with `IO` and a @SharedContext@, as is the case in
+much of SAW's lower-level code. Use this interface if in a monad that
+provides it. The SAWCore-level interface has some restrictions
+relating to printing stack traces that this interface does/will not.
+See its documentation for further discussion.
+
+FUTURE: There are also a couple interface adjustments in that version
+that haven't been propagated here yet. That will happen in due course.
+
 This module is intended to be imported unqualified.
 -}
 

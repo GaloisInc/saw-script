@@ -15,7 +15,7 @@ messages to the console at the SAWCore level.
 The printing interface is, necessarily, stateful, so for SAWCore it's
 implemented with the state in the `SharedContext`.
 
-This is intended to be the same interface as @SAWSupport.Console@,
+This is intended to be the same interface as "SAWSupport.Console",
 except that each function takes an additional `SharedContext`
 argument.
 
@@ -1008,6 +1008,12 @@ consoleInternalCommentX sc msg = say sc MsgNeedsPos msg
 -- the horizontal and vertical space to do the render call at the
 -- error call site. (And because trying to be polymorphic over string
 -- representations makes a mess.)
+
+-- XXX: ideally these should insert the "Error:" (or "Warning:" or
+-- "Note:") prefix /before/ rendering so that the render takes their
+-- width into account. Also, it is probably a good idea to indent
+-- second and subsequent lines of a long message in order to make long
+-- messages visually distinct.
 
 render :: SharedContext -> PPS.Doc -> IO Text
 render sc msg = do

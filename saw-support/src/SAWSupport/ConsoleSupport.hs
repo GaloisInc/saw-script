@@ -8,6 +8,10 @@ Stability   : provisional
 
 This module contains infrastructure for use by /implementations/ of
 the material in "SAWSupport.Console".
+
+Update: as of 20261210 it seems likely that real implementations will
+be wrappers around "SAWCore.Console" instead. If that pans out, much
+(but not all) of what's in here is obsolete.
 -}
 
 module SAWSupport.ConsoleSupport (
