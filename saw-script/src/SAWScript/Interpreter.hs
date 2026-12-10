@@ -863,21 +863,18 @@ lookupVar :: SS.Name -> TopLevel Value
 lookupVar x = do
     Environ varenv _cryenv <- gets rwEnviron
     rbenv <- gets rwRebindables
-    let info = case ScopedMap.lookup x varenv of
-            Nothing ->
-                -- Try the rebindable environment
-                case Map.lookup x rbenv of
-                    Nothing -> Nothing
-                    Just (_defpos, v) -> Just (Current, v)
-            Just (_defpos, lc, v, _doc) -> Just (lc, v)
-    case info of
+    case ScopedMap.lookup x varenv of
+        Just (_defpos, v, _doc) -> pure v
         Nothing ->
-            -- This should be rejected by the typechecker; panic
-            panic "interpretExpr" [
-                "Read of unknown variable " <> x
-            ]
-        Just (_lc, v) ->
-            pure v
+            -- Try the rebindable environment
+            case Map.lookup x rbenv of
+                Just (_defpos, v) -> pure v
+                Nothing ->
+                    -- Not found at all. This should be rejected by
+                    -- the typechecker; panic.
+                    panic "interpretExpr" [
+                        "Read of unknown variable " <> x
+                    ]
 
 -- Eval an expression.
 --
@@ -1632,18 +1629,18 @@ interpretMain tcenv = do
       tyMonadic = SS.tApply prov (SS.tTopLevel prov) tyRet
       tyExpected = SS.Forall [(SS.SchemaNameExplicit pos, "a")] tyMonadic
   let main = case ScopedMap.lookup "main" varenv of
-          Just (_defpos, lc, v, _doc) -> Just (lc, v)
+          Just (_defpos, v, _doc) -> Just v
           -- Having main be rebindable doesn't make much sense, but
           -- it's easier to have this code than to spend time
           -- explaining that it's not allowed.
           Nothing -> case Map.lookup "main" rbenv of
               Nothing -> Nothing
-              Just (_defpos, v) -> Just (Current, v)
+              Just (_defpos, v) -> Just v
   case main of
     Nothing ->
       -- Don't fail or complain if there's no main.
       return ()
-    Just (Current, v) -> do
+    Just v -> do
       tyFound <- case Ty.lookupValue "main" tcenv of
             Nothing -> do
                 sc <- getSharedContext
@@ -1670,15 +1667,6 @@ interpretMain tcenv = do
             -- If the type is something entirely random, like a Term or a
             -- String or something, just ignore it.
             return ()
-    Just (lc, _v) ->
-      -- There is no way for things other than primitives to get marked
-      -- experimental or deprecated, so this isn't possible. If we allow
-      -- users to deprecate their own functions in the future, change
-      -- this message to an actual error that says something snarky :-)
-      panic "Interpreter" [
-          "Unexpected lifecycle state " <> Text.pack (show lc) <> " for main"
-      ]
-
 
 -- | Set up the interpreter. Used by the REPL.
 buildTopLevelEnv :: Options
@@ -8737,7 +8725,7 @@ primValueEnv ::
    Options ->
    BuiltinContext ->
    TCIncremental ->   
-   (Map SS.Name (SS.Pos, PrimitiveLifecycle, Value, Maybe [Text]),
+   (Map SS.Name (SS.Pos, Value, Maybe [Text]),
     TCIncremental)
 primValueEnv opts bic tcenv = (varenv, tcenv')
   where
@@ -8769,8 +8757,7 @@ primValueEnv opts bic tcenv = (varenv, tcenv')
           header <> tag p <> name n p <> primitiveDoc p
       extract n p =
           let pos = SS.PosInternal "<<builtin>>" in
-          (pos, primitiveLife p,
-           (primitiveFn p) opts bic, Just $ doc n p)
+          (pos, (primitiveFn p) opts bic, Just $ doc n p)
 
 primEnviron :: (?rcx :: RunCtx) => Options -> BuiltinContext -> CEnv.CryptolEnv -> (Environ, TCIncremental)
 primEnviron opts bic cenv =

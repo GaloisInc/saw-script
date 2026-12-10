@@ -133,9 +133,9 @@ helpCmd cmd
        -- the rebindables.
        let Environ varenv _cryenvs = rwEnviron rw
        case ScopedMap.lookup cmd varenv of
-         Just (_pos, _lc, _v, Just doc) ->
+         Just (_pos, _v, Just doc) ->
            liftIO $ mapM_ TextIO.putStrLn doc
-         Just (_pos, _lc, _v, Nothing) -> do
+         Just (_pos, _v, Nothing) -> do
            liftIO $ putStrLn $ "// No documentation is available."
            typeOfCmd cmd
          Nothing ->
