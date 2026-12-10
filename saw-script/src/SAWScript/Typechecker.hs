@@ -1003,9 +1003,8 @@ applyCurrentSubst t = do
 --   refers to something in the typedef collection that's not visible.
 resolveCurrentTypedefs :: Type -> TI Type
 resolveCurrentTypedefs t = do
-    avail <- getAvail
     s <- getTyEnv
-    return $ Util.substituteTyVars avail s t
+    return $ Util.substituteTyVars s t
 
 -- | Condense functions that return functions to a single function
 --   type with more parameters. The passed-in position is used for
@@ -2145,7 +2144,7 @@ inferVar pos x = do
               -- instantiate the quantifier bindings and
               -- substitute the fresh tyvars
               substs <- instantiateForalls x as
-              pure $ Util.substituteTyVars' avail substs t
+              pure $ Util.substituteTyVars' substs t
           | otherwise -> do
               recordError pos $ "Inaccessible variable:" <+> x'
               let how = if lc == HideDeprecated then "deprecated"
@@ -2820,9 +2819,8 @@ checkPattern rebindable t pat = do
 -- refers to something not visible in the environment.
 addTypedef :: Name -> Type -> PrimitiveLifecycle -> TI ()
 addTypedef a ty lc = do
-    avail <- getAvail
     env <- getTyEnv
-    let ty' = Util.substituteTyVars avail env ty
+    let ty' = Util.substituteTyVars env ty
         env' = ScopedMap.insert a (lc, ConcreteType ty') env
     putTyEnv env'
 
@@ -3644,18 +3642,17 @@ checkDecl ppopts incr decl =
 --   (This is an external interface.)
 typesMatch ::
       PPS.Opts ->
-      Set PrimitiveLifecycle ->
       TCIncremental ->
       Text ->
       Schema ->
       Schema ->
       Bool
-typesMatch ppopts avail incr name schema'found schema'expected =
+typesMatch ppopts incr name schema'found schema'expected =
   let unpack (Forall as ty) = do
         -- Generate unification vars for all the forall-bindings
         substs <- instantiateForalls name as
         -- Substitute them into the type
-        let ty' = Util.substituteTyVars' avail substs ty
+        let ty' = Util.substituteTyVars' substs ty
         return ty'
       match = do
         -- Unpack the schemas and check if they match
@@ -3720,7 +3717,7 @@ checkBuiltin ppopts lc incr fnName schema = do
           -- Generate unification vars for all the forall-bindings
           substs <- instantiateForalls fnName tyvars
           -- Substitute them into the type
-          let ty' = Util.substituteTyVars' everythingAvailable substs ty
+          let ty' = Util.substituteTyVars' substs ty
           -- The only way checking can return an updated type is if
           -- there's also an error, so discard the type
           --

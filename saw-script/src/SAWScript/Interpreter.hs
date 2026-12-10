@@ -1629,7 +1629,6 @@ interpretFile tlhook pshook tcenv0 file runMain =
 -- | Evaluate the value called 'main' from the current environment.
 interpretMain :: (?rcx :: RunCtx) => TCIncremental -> TopLevel ()
 interpretMain tcenv = do
-  avail <- gets rwPrimsAvail
   Environ varenv _cryenv <- gets rwEnviron
   rbenv <- gets rwRebindables
   let pos = SS.PosInternal "call-to-main"
@@ -1668,7 +1667,7 @@ interpretMain tcenv = do
         SS.Forall _ (SS.TyApply _ _ _) -> do
             -- It looks like a monadic value, so check more carefully.
             ppopts <- getPPOpts
-            case typesMatch ppopts avail tcenv "main" tyFound tyExpected of
+            case typesMatch ppopts tcenv "main" tyFound tyExpected of
               False ->
                   -- While we accept any TopLevel a, don't encourage people
                   -- to do that.
