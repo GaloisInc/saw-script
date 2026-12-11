@@ -81,11 +81,15 @@ import SAWScript.Panic (panic)
 data Magic = Mundane | EnableExperimental | EnableDeprecated
 
 -- short names for the environment types we use
-type VarEnv = ScopedMap Name (Pos, PrimitiveLifecycle, Rebindable, Schema, Magic)
-type TyEnv = ScopedMap Name (PrimitiveLifecycle, NamedType)
+type VarInfo = (Pos, PrimitiveLifecycle, Rebindable, Schema, Magic)
+type VarEnv = ScopedMap Name VarInfo
+type TyInfo = (PrimitiveLifecycle, NamedType)
+type TyEnv = ScopedMap Name TyInfo
 
 -- the versions that `browse` exports
-type ExternalVarEnv = ScopedMap Name (Pos, PrimitiveLifecycle, Rebindable, Schema)
+type ExternalVarInfo = (Pos, PrimitiveLifecycle, Rebindable, Schema)
+type ExternalVarEnv = ScopedMap Name ExternalVarInfo
+--type ExternalTyInfo = TyInfo
 type ExternalTyEnv = TyEnv
 
 -- | The typechecker's operating state, an opaque type that
@@ -244,10 +248,10 @@ instance (Ord k, UnifyVars a) => UnifyVars (ScopedMap k a) where
 instance (UnifyVars a) => UnifyVars [a] where
     unifyVars ts = Map.unions $ map unifyVars ts
 
-instance (UnifyVars a) => UnifyVars (PrimitiveLifecycle, a) where
+instance UnifyVars TyInfo where
     unifyVars (_lc, t) = unifyVars t
 
-instance (UnifyVars a) => UnifyVars (Pos, PrimitiveLifecycle, Rebindable, a, Magic) where
+instance UnifyVars VarInfo where
     unifyVars (_pos, _lc, _rb, t, _m) = unifyVars t
 
 instance UnifyVars Type where
@@ -309,10 +313,10 @@ instance (UnifyKinds a) => UnifyKinds [a] where
 instance (UnifyKinds a, UnifyKinds b) => UnifyKinds ((), a, b) where
     unifyKinds' known ((), x, y) info = unifyKinds' known y $ unifyKinds' known x info
 
-instance (UnifyKinds a) => UnifyKinds (PrimitiveLifecycle, a) where
+instance UnifyKinds TyInfo where
     unifyKinds' known (_lc, t) info = unifyKinds' known t info
 
-instance (UnifyKinds a) => UnifyKinds (Pos, PrimitiveLifecycle, Rebindable, a, mg) where
+instance UnifyKinds VarInfo where
     unifyKinds' known (_pos, _lc, _rb, t, _magic) info = unifyKinds' known t info
 
 instance UnifyKinds Type where
@@ -387,10 +391,10 @@ instance (AppSubst t1, AppSubst t2) => AppSubst (Pos, (Pos, t1, t2)) where
 instance (AppSubst t) => AppSubst (Maybe (Pos, Text), t) where
     appSubst s (mbName, e) = (mbName, appSubst s e)
 
-instance (AppSubst t) => AppSubst (PrimitiveLifecycle, t) where
+instance AppSubst TyInfo where
     appSubst s (lc, x) = (lc, appSubst s x)
 
-instance (AppSubst t) => AppSubst (Pos, PrimitiveLifecycle, Rebindable, t, Magic) where
+instance AppSubst VarInfo where
     appSubst s (pos, lc, rb, x, m) = (pos, lc, rb, appSubst s x, m)
 
 instance (Ord k, AppSubst a) => AppSubst (Map k a) where
@@ -3956,7 +3960,7 @@ getBoundTypenames incr = ScopedMap.allKeysSet $ tciTyEnv incr
 lookupValue ::
     Text ->
     TCIncremental ->
-    Maybe (Pos, PrimitiveLifecycle, Rebindable, Schema)
+    Maybe ExternalVarInfo
 lookupValue x incr =
     case ScopedMap.lookup x $ tciVarEnv incr of
         Nothing -> Nothing
