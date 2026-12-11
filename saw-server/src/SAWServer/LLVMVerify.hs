@@ -18,15 +18,15 @@ import qualified SAWCentral.Position as Pos
 import SAWCentral.Crucible.LLVM.Builtins
     ( llvm_unsafe_assume_spec, llvm_verify )
 import SAWCentral.Crucible.LLVM.X86 ( llvm_verify_x86 )
-import SAWCentral.Value (rwGetCryptolEnv)
+import SAWCentral.Value (rwGetCryptolEnv, roSharedContext)
 
 import qualified Argo
 import qualified Argo.Doc as Doc
 import SAWServer.SAWServer
     ( SAWState,
       SAWTask(LLVMSetup),
-      sawBIC,
       sawTask,
+      sawTopLevelRO,
       sawTopLevelRW,
       pushTask,
       dropTask,
@@ -58,13 +58,13 @@ llvmVerifyAssume execFunc mode (VerifyParams modName fun lemmaNames checkSat con
          do pushTask (LLVMSetup lemmaName)
             state <- Argo.getState
             mod <- getLLVMModule modName
-            let bic = view sawBIC state
+            let sc = roSharedContext (view sawTopLevelRO state)
                 cenv = rwGetCryptolEnv (view sawTopLevelRW state)
             fileReader <- Argo.getFileReader
             ghostEnv <- Map.fromList <$> getGhosts
             -- XXX: we ought to be able to do better than this
             let srcPos = Pos.PosInternal "SAWServer"
-            setup <- compileLLVMContract execFunc fileReader bic ghostEnv cenv <$>
+            setup <- compileLLVMContract execFunc fileReader sc ghostEnv cenv <$>
                      traverse getCryptolExpr contract
             let setup' = Pos.WithPos srcPos setup
             res <- case mode of
@@ -130,7 +130,7 @@ llvmVerifyX86 (X86VerifyParams modName objName fun globals _lemmaNames checkSat 
             pushTask (LLVMSetup lemmaName)
             state <- Argo.getState
             mod <- getLLVMModule modName
-            let bic = view  sawBIC state
+            let sc = roSharedContext (view sawTopLevelRO state)
                 cenv = rwGetCryptolEnv (view sawTopLevelRW state)
                 allocs = map (\(X86Alloc name size) -> (name, size)) globals
             proofScript <- interpretProofScript script
@@ -138,7 +138,7 @@ llvmVerifyX86 (X86VerifyParams modName objName fun globals _lemmaNames checkSat 
             ghostEnv <- Map.fromList <$> getGhosts
             -- XXX: we ought to be able to do better than this
             let srcPos = Pos.PosInternal "SAWServer"
-            setup <- compileLLVMContract execFunc fileReader bic ghostEnv cenv <$>
+            setup <- compileLLVMContract execFunc fileReader sc ghostEnv cenv <$>
                      traverse getCryptolExpr contract
             let setup' = Pos.WithPos srcPos setup
             res <- tl $ llvm_verify_x86 mod objName fun allocs checkSat setup' proofScript

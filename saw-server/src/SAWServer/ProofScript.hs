@@ -41,7 +41,7 @@ import SAWServer.SAWServer
       setServerVal,
       getServerVal,
       getSimpset,
-      sawBIC,
+      sawTopLevelRO,
       sawTopLevelRW)
 import SAWServer.CryptolExpression ( CryptolModuleException(..), getTypedTermOfCExp )
 import SAWServer.Exceptions ( notASimpset )
@@ -259,9 +259,9 @@ prove params = do
   state <- Argo.getState
   fileReader <- Argo.getFileReader
   let cenv = SV.rwGetCryptolEnv (view sawTopLevelRW state)
-      bic = view sawBIC state
+      ro = view sawTopLevelRO state
   cexp <- getCryptolExpr (ppGoal params)
-  (eterm, warnings) <- liftIO $ getTypedTermOfCExp fileReader (SV.biSharedContext bic) cenv cexp
+  (eterm, warnings) <- liftIO $ getTypedTermOfCExp fileReader (SV.roSharedContext ro) cenv cexp
   t <- case eterm of
          Right t -> return t -- TODO: report warnings
          Left err -> throw $ CryptolModuleException err warnings

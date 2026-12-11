@@ -73,7 +73,7 @@ import SAWCentral.Options (processEnv, defaultOptions)
 import SAWCentral.Position (Pos(..))
 import SAWCentral.Prover.Rewrite (basic_ss)
 import SAWCentral.Proof (emptyTheoremDB)
-import SAWCentral.Value (AIGProxy(..), BuiltinContext(..), Environ(..), TopLevelRO(..), TopLevelRW(..), SAWSimpset, JavaCodebase(..), LLVMGlobalAllocMode(LLVMAllocConstantGlobals), rwSetCryptolEnv, rwGetCryptolEnv, prettySimpset)
+import SAWCentral.Value (AIGProxy(..), Environ(..), TopLevelRO(..), TopLevelRW(..), SAWSimpset, JavaCodebase(..), LLVMGlobalAllocMode(LLVMAllocConstantGlobals), rwSetCryptolEnv, rwGetCryptolEnv, prettySimpset)
 import SAWCentral.Yosys.State (YosysSequential)
 import SAWCentral.Yosys.Theorem (YosysTheorem)
 import SAWCentral.Yosys (YosysImport)
@@ -222,7 +222,6 @@ instance ToJSON SAWTask where
 data SAWState =
   SAWState
     { _sawEnv :: SAWEnv
-    , _sawBIC :: BuiltinContext
     , _sawTask :: [(SAWTask, SAWEnv)]
     , _sawTopLevelRO :: TopLevelRO
     , _sawTopLevelRW :: TopLevelRW
@@ -231,9 +230,6 @@ data SAWState =
 
 sawEnv :: Lens' SAWState SAWEnv
 sawEnv = lens _sawEnv (\v e -> v { _sawEnv = e })
-
-sawBIC :: Lens' SAWState BuiltinContext
-sawBIC = lens _sawBIC (\v bic -> v { _sawBIC = bic })
 
 sawTask :: Lens' SAWState [(SAWTask, SAWEnv)]
 sawTask = lens _sawTask (\v t -> v { _sawTask = t })
@@ -279,14 +275,14 @@ ppSAWStatePure ppopts ne st =
 
 pushTask :: SAWTask -> Argo.Command SAWState ()
 pushTask t = Argo.modifyState mod
-  where mod (SAWState env bic stack ro rw tf) =
-          SAWState env bic ((t, env) : stack) ro rw tf
+  where mod (SAWState env stack ro rw tf) =
+          SAWState env ((t, env) : stack) ro rw tf
 
 dropTask :: Argo.Command SAWState ()
 dropTask = Argo.modifyState mod
-  where mod (SAWState _ _ [] _ _ _) = error "Internal error - stack underflow"
-        mod (SAWState _ sc ((_t, env):stack) ro rw tf) =
-          SAWState env sc stack ro rw tf
+  where mod (SAWState _ [] _ _ _) = error "Internal error - stack underflow"
+        mod (SAWState _ ((_t, env):stack) ro rw tf) =
+          SAWState env stack ro rw tf
 
 getHandleAlloc :: Argo.Command SAWState Crucible.HandleAllocator
 getHandleAlloc = roHandleAlloc . view sawTopLevelRO <$> Argo.getState
@@ -306,9 +302,6 @@ initialState readFileFn =
      let mn = mkModuleName ["SAWScript"]
      scLoadModule sc (emptyModule mn)
      ss <- basic_ss sc
-     let bic = BuiltinContext { biSharedContext = sc
-                              , biBasicSS = ss
-                              }
      cenv <- initCryptolEnv sc
      halloc <- Crucible.newHandleAllocator
      jvmTrans <- CJ.mkInitialJVMContext halloc
@@ -363,7 +356,7 @@ initialState readFileFn =
                 , rwSequentGoals = False
                 , rwJavaCodebase = JavaUninitialized
                 }
-     return (SAWState emptyEnv bic [] ro rw Map.empty)
+     return (SAWState emptyEnv [] ro rw Map.empty)
 
 -- NOTE: KWF: 2020-04-22: This function could introduce a race condition: if a
 -- file changes on disk after its hash is computed by validateSAWState, but

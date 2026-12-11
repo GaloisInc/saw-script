@@ -31,6 +31,9 @@ import qualified Data.Map as Map
 import qualified Cryptol.Parser.AST as P
 import Cryptol.Utils.Ident (mkIdent)
 import qualified Lang.Crucible.JVM as CJ
+
+import SAWCore.SharedTerm (SharedContext)
+
 import qualified SAWCentral.Crucible.Common.MethodSpec as MS
 import SAWCentral.Crucible.JVM.Builtins
     ( jvm_alloc_array,
@@ -46,7 +49,7 @@ import SAWCentral.Crucible.JVM.Builtins
       jvm_return )
 import SAWCentral.Crucible.JVM.BuiltinsJVM ( loadJavaClass )
 import SAWCentral.JavaType (JavaType(..), ppJavaType)
-import SAWCentral.Value (BuiltinContext, JVMSetupM(..), biSharedContext, getPPOpts)
+import SAWCentral.Value (JVMSetupM(..), getPPOpts)
 import qualified CryptolSAWCore.CryptolEnv as CEnv
 import CryptolSAWCore.CryptolEnv (CryptolEnv)
 import CryptolSAWCore.TypedTerm (TypedTerm)
@@ -78,12 +81,12 @@ newtype ServerSetupVal = Val (MS.SetupValue CJ.JVM)
 
 compileJVMContract ::
   (FilePath -> IO ByteString) ->
-  BuiltinContext ->
+  SharedContext ->
   Map ServerName MS.GhostGlobal ->
   CryptolEnv ->
   Contract JavaType (P.Expr P.PName) ->
   JVMSetupM ()
-compileJVMContract fileReader bic ghostEnv cenv0 c =
+compileJVMContract fileReader sc ghostEnv cenv0 c =
   do unless (null (mutableGlobals c)) $
        JVMSetupM $ fail "Allocating mutable global variables not supported in the JVM API."
      allocsPre <- mapM setupAlloc (preAllocated c)
@@ -109,7 +112,6 @@ compileJVMContract fileReader bic ghostEnv cenv0 c =
          return (n, t)
     setupState allocs (env, cenv) vars =
       do freshTerms <- mapM setupFresh vars
-         let sc = biSharedContext bic
          cenv' <- JVMSetupM $ liftIO $ foldrM (\(ServerName n, t) -> CEnv.bindExtraVar sc (mkIdent n, t)) cenv freshTerms
          let env' = Map.union env $ Map.fromList $
                    [ (n, Val (MS.SetupTerm t)) | (n, t) <- freshTerms ] ++
@@ -168,7 +170,7 @@ compileJVMContract fileReader bic ghostEnv cenv0 c =
       P.Expr P.PName ->
       JVMSetupM TypedTerm
     getTypedTerm cenv expr = JVMSetupM $
-      do (res, warnings) <- liftIO $ getTypedTermOfCExp fileReader (biSharedContext bic) cenv expr
+      do (res, warnings) <- liftIO $ getTypedTermOfCExp fileReader sc cenv expr
          case res of
            Right t -> return t
            Left err -> throw $ CryptolModuleException err warnings

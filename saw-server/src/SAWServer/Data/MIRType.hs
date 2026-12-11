@@ -17,6 +17,8 @@ import Data.ByteString (ByteString)
 import qualified Mir.Mir as Mir
 
 import qualified Cryptol.Parser.AST as P
+
+import SAWCore.SharedTerm (SharedContext)
 import CryptolSAWCore.CryptolEnv (CryptolEnv)
 
 import SAWCentral.Crucible.MIR.Builtins (mir_const)
@@ -158,12 +160,12 @@ instance JSON.FromJSON e => JSON.FromJSON (JSONMIRType e) where
 --   'Mir.ConstVal'.
 mirType ::
   (FilePath -> IO ByteString) ->
-  SV.BuiltinContext ->
+  SharedContext ->
   CryptolEnv ->
   SAWEnv ->
   JSONMIRType (P.Expr P.PName) ->
   SV.TopLevel Mir.Ty
-mirType fileReader bic cenv sawenv = go
+mirType fileReader sc cenv sawenv = go
   where
     go :: JSONMIRType (P.Expr P.PName) -> SV.TopLevel Mir.Ty
     go (JSONTyAdt sn) =
@@ -176,7 +178,7 @@ mirType fileReader bic cenv sawenv = go
     go (JSONTyConst ty val) = do
       ty' <- go ty
       (res, warnings) <- liftIO $
-        getTypedTermOfCExp fileReader (SV.biSharedContext bic) cenv val
+        getTypedTermOfCExp fileReader sc cenv val
       case res of
         Right val' -> mir_const ty' val'
         Left err -> X.throw $ CryptolModuleException err warnings
