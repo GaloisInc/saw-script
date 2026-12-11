@@ -1631,6 +1631,7 @@ buildTopLevelEnv opts scriptArgv tlhook pshook = do
        jvmTrans <- CJ.mkInitialJVMContext halloc
 
        let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
+       let ?basicSS = ss
        let (environ, tcenv) = primEnviron opts bic ce0
 
        let rw0 = TopLevelRW
@@ -3212,7 +3213,8 @@ print_value v = do
   v' <- liftIO $ ppValue sc v
   printOutLnTop Info (Text.unpack v')
 
-dump_file_AST :: (?rcx :: RunCtx) => Text -> TopLevel ()
+dump_file_AST :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
+    Text -> TopLevel ()
 dump_file_AST filetxt = do
     sc <- getSharedContext
     basicSS <- getBasicSS
@@ -3227,7 +3229,8 @@ dump_file_AST filetxt = do
         let dump = Dump.list $ map ASTDump.dumpStmt stmts
         mapM_ putStrLn $ Dump.renderString dump
 
-parser_printer_roundtrip :: (?rcx :: RunCtx) => Text -> TopLevel ()
+parser_printer_roundtrip :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
+    Text -> TopLevel ()
 parser_printer_roundtrip filetxt = do
     sc <- getSharedContext
     basicSS <- getBasicSS
@@ -3564,7 +3567,7 @@ primTypes =
 -- it so as to check the types of the primitives and remember them.
 type RawPrimitive = TCIncremental -> ((SS.Name, Primitive), TCIncremental)
 
-rawprimitives :: (?rcx :: RunCtx) => [RawPrimitive]
+rawprimitives :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) => [RawPrimitive]
 rawprimitives =
   [
     ------------------------------------------------------------
@@ -4917,7 +4920,7 @@ rawprimitives =
     [ "Merge two simplification sets into one." ]
 
   , prim "basic_ss"            "Simpset"
-    (bicVal $ \bic _ -> toValue (SS.TyVar (SS.TypeFromElement SS.PosInsideBuiltin SS.TyCtxExpr) "Simpset") "basic_ss" $ biBasicSS bic)
+    (pureVal $ toValue (SS.TyVar (SS.TypeFromElement SS.PosInsideBuiltin SS.TyCtxExpr) "Simpset") "basic_ss" $ ?basicSS)
     Current
     [ "A basic rewriting simplification set containing some boolean"
     , "identities and conversions relating to bitvectors, natural"
@@ -8615,16 +8618,12 @@ rawprimitives =
         OneMorePositionalArg $ \c ->
           toValue ty' name <$> f (fromValue FromArgument a) (fromValue FromArgument b) (fromValue FromArgument c)
 
-    bicVal :: forall t. IsValue t =>
-              (BuiltinContext -> Options -> t) -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    bicVal f ty name opts bic = toValue ty name (f bic opts)
-
 -- The "cooked" primitives table that's been typechecked, and includes
 -- the resulting typing environment.
 --
 -- Note: it doesn't matter what order we process the primitives in, so
 -- this uses foldr because it's generally preferred in Haskell.
-primitives :: (?rcx :: RunCtx) =>
+primitives :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
     TCIncremental -> (Map SS.Name Primitive, TCIncremental)
 primitives tcenv0 =
     let once rawprim (tbl, tcenv) =
@@ -8648,7 +8647,7 @@ primitives tcenv0 =
 --   interpreter environment this function seeds, instead of its own.
 --
 primValueEnv ::
-   (?rcx :: RunCtx) =>
+   (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
    Options ->
    BuiltinContext ->
    TCIncremental ->   
@@ -8686,7 +8685,8 @@ primValueEnv opts bic tcenv = (varenv, tcenv')
           let pos = SS.PosInternal "<<builtin>>" in
           (pos, (primitiveFn p) opts bic, Just $ doc n p)
 
-primEnviron :: (?rcx :: RunCtx) => Options -> BuiltinContext -> CEnv.CryptolEnv -> (Environ, TCIncremental)
+primEnviron :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
+    Options -> BuiltinContext -> CEnv.CryptolEnv -> (Environ, TCIncremental)
 primEnviron opts bic cenv =
     -- Thread the typechecker context through to add the builtin types.
     let tcenv0 =
