@@ -39,9 +39,9 @@ span.spaces    { background: white }
 <span class="lineno">   20 </span>import qualified What4.Interface as W4
 <span class="lineno">   21 </span>import qualified Lang.Crucible.Backend as Crucible
 <span class="lineno">   22 </span>import SAWSupport.Position
-<span class="lineno">   23 </span>import SAWSupport.Console
-<span class="lineno">   24 </span>import qualified SAWSupport.Pretty as PPS
-<span class="lineno">   25 </span>import SAWCore.SharedTerm
+<span class="lineno">   23 </span>import qualified SAWSupport.Pretty as PPS
+<span class="lineno">   24 </span>import SAWCore.SharedTerm
+<span class="lineno">   25 </span>import SAWCore.Console
 <span class="lineno">   26 </span>import SAWCoreWhat4.ReturnTrip
 <span class="lineno">   27 </span>import SAWCentral.Proof
 <span class="lineno">   28 </span>import SAWCentral.TopLevel
@@ -120,29 +120,30 @@ span.spaces    { background: white }
 <span class="lineno">  101 </span>  TopLevel ()
 <span class="lineno">  102 </span><span class="decl"><span class="istickedoff">computeMinimalContradictingCore sym methodSpec tactic assumes =</span>
 <span class="lineno">  103 </span><span class="spaces">  </span><span class="istickedoff">do</span>
-<span class="lineno">  104 </span><span class="spaces">     </span><span class="istickedoff">liftIO $ warnN &quot;Contradiction detected!&quot;</span>
-<span class="lineno">  105 </span><span class="spaces">     </span><span class="istickedoff">-- test subsets of assumptions of increasing sizes until we find a</span>
-<span class="lineno">  106 </span><span class="spaces">     </span><span class="istickedoff">-- contradictory one</span>
-<span class="lineno">  107 </span><span class="spaces">     </span><span class="istickedoff">let cores = sortBy (compare `on` length) (subsequences assumes)</span>
-<span class="lineno">  108 </span><span class="spaces">     </span><span class="istickedoff">result &lt;- findM (assumptionsContainContradiction sym <span class="nottickedoff">methodSpec</span> tactic) cores</span>
-<span class="lineno">  109 </span><span class="spaces">     </span><span class="istickedoff">let result' = case result of</span>
-<span class="lineno">  110 </span><span class="spaces">           </span><span class="istickedoff">Nothing -&gt;</span>
-<span class="lineno">  111 </span><span class="spaces">             </span><span class="istickedoff"><span class="nottickedoff">&quot;No minimal core: the assumptions did not contains a contradiction.&quot;</span></span>
-<span class="lineno">  112 </span><span class="spaces">           </span><span class="istickedoff">Just core -&gt;</span>
-<span class="lineno">  113 </span><span class="spaces">             </span><span class="istickedoff">let once assume =</span>
-<span class="lineno">  114 </span><span class="spaces">                   </span><span class="istickedoff">let (cmeta, reason) = assume ^. Crucible.labeledPredMsg</span>
-<span class="lineno">  115 </span><span class="spaces">                       </span><span class="istickedoff">cmeta' = MS.prettyConditionMetadata cmeta</span>
-<span class="lineno">  116 </span><span class="spaces">                       </span><span class="istickedoff">reason' = PP.pretty reason</span>
-<span class="lineno">  117 </span><span class="spaces">                   </span><span class="istickedoff">in</span>
-<span class="lineno">  118 </span><span class="spaces">                   </span><span class="istickedoff">PP.indent 3 $ PP.braces cmeta' &lt;+&gt; reason'</span>
-<span class="lineno">  119 </span><span class="spaces">             </span><span class="istickedoff">in</span>
-<span class="lineno">  120 </span><span class="spaces">             </span><span class="istickedoff">PP.vsep $</span>
-<span class="lineno">  121 </span><span class="spaces">               </span><span class="istickedoff">&quot;Computing minimal core of contradictory assumptions:&quot; :</span>
-<span class="lineno">  122 </span><span class="spaces">               </span><span class="istickedoff">map once core</span>
-<span class="lineno">  123 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno">  124 </span><span class="spaces">     </span><span class="istickedoff">opts &lt;- getPPOpts</span>
-<span class="lineno">  125 </span><span class="spaces">     </span><span class="istickedoff">liftIO $ warnN $ PPS.renderText opts result'</span>
-<span class="lineno">  126 </span><span class="spaces">     </span><span class="istickedoff">liftIO $ warnN &quot;Because of the contradiction, the following proofs may be vacuous.&quot;</span></span>
+<span class="lineno">  104 </span><span class="spaces">     </span><span class="istickedoff">sc &lt;- getSharedContext</span>
+<span class="lineno">  105 </span><span class="spaces">     </span><span class="istickedoff">liftIO $ warnN sc &quot;Contradiction detected!&quot;</span>
+<span class="lineno">  106 </span><span class="spaces">     </span><span class="istickedoff">-- test subsets of assumptions of increasing sizes until we find a</span>
+<span class="lineno">  107 </span><span class="spaces">     </span><span class="istickedoff">-- contradictory one</span>
+<span class="lineno">  108 </span><span class="spaces">     </span><span class="istickedoff">let cores = sortBy (compare `on` length) (subsequences assumes)</span>
+<span class="lineno">  109 </span><span class="spaces">     </span><span class="istickedoff">result &lt;- findM (assumptionsContainContradiction sym <span class="nottickedoff">methodSpec</span> tactic) cores</span>
+<span class="lineno">  110 </span><span class="spaces">     </span><span class="istickedoff">let result' = case result of</span>
+<span class="lineno">  111 </span><span class="spaces">           </span><span class="istickedoff">Nothing -&gt;</span>
+<span class="lineno">  112 </span><span class="spaces">             </span><span class="istickedoff"><span class="nottickedoff">&quot;No minimal core: the assumptions did not contains a contradiction.&quot;</span></span>
+<span class="lineno">  113 </span><span class="spaces">           </span><span class="istickedoff">Just core -&gt;</span>
+<span class="lineno">  114 </span><span class="spaces">             </span><span class="istickedoff">let once assume =</span>
+<span class="lineno">  115 </span><span class="spaces">                   </span><span class="istickedoff">let (cmeta, reason) = assume ^. Crucible.labeledPredMsg</span>
+<span class="lineno">  116 </span><span class="spaces">                       </span><span class="istickedoff">cmeta' = MS.prettyConditionMetadata cmeta</span>
+<span class="lineno">  117 </span><span class="spaces">                       </span><span class="istickedoff">reason' = PP.pretty reason</span>
+<span class="lineno">  118 </span><span class="spaces">                   </span><span class="istickedoff">in</span>
+<span class="lineno">  119 </span><span class="spaces">                   </span><span class="istickedoff">PP.indent 3 $ PP.braces cmeta' &lt;+&gt; reason'</span>
+<span class="lineno">  120 </span><span class="spaces">             </span><span class="istickedoff">in</span>
+<span class="lineno">  121 </span><span class="spaces">             </span><span class="istickedoff">PP.vsep $</span>
+<span class="lineno">  122 </span><span class="spaces">               </span><span class="istickedoff">&quot;Computing minimal core of contradictory assumptions:&quot; :</span>
+<span class="lineno">  123 </span><span class="spaces">               </span><span class="istickedoff">map once core</span>
+<span class="lineno">  124 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  125 </span><span class="spaces">     </span><span class="istickedoff">opts &lt;- getPPOpts</span>
+<span class="lineno">  126 </span><span class="spaces">     </span><span class="istickedoff">liftIO $ warnN sc $ PPS.renderText opts result'</span>
+<span class="lineno">  127 </span><span class="spaces">     </span><span class="istickedoff">liftIO $ warnN sc &quot;Because of the contradiction, the following proofs may be vacuous.&quot;</span></span>
 
 </pre>
 </body>
