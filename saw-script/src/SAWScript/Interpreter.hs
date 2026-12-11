@@ -379,37 +379,9 @@ popdir = do
 ------------------------------------------------------------
 -- Environment updates
 
--- The second argument (the schema, aka type) is Nothing in most
--- cases, but for Decls is taken from the Decl. This will always be
--- Just s for Decls that have been typechecked, which are the only
--- ones we should be handling here.
---
--- Meanwhile the Maybe Type field of PVar is also always Just ty for
--- patterns that have been typechecked, and the typechecker will have
--- established that the type of the pattern matches the type of the
--- Decl if there is one.
---
--- So we should be able to remove the schema argument (and with it the
--- mess for dividing up a passed-in tuple), but for the moment I'm
--- unwilling to in case there's something weird going on somewhere.
--- For the time being we'll just panic if the pattern type is missing
--- and use it to fill in the schema if there isn't a schema passed
--- down. We could also assert that the schema type and the pattern
--- type actually match, but it's intentionally difficult to do that
--- outside the typechecker and not really worthwhile.
---
--- XXX: at some point clean this up further.
---
--- Update: there _is_ something weird going on. The typechecker wasn't
--- updating the types in patterns after doing its generalize step, so
--- for polymorphic bindings the types in patterns weren't usable. But
--- even after fixing that, using the types in the patterns produces
--- the wrong results -- they are not the same tyvars as the ones that
--- appear in the the schema. There's still something going on in
--- there that I don't understand.
---
-bindPattern :: SS.Rebindable -> SS.Pattern -> Maybe SS.Schema -> Value -> TopLevel ()
-bindPattern rb pat ms v =
+-- | Execute a `SS.Pattern` by binding the variables mentioned in it.
+bindPattern :: SS.Rebindable -> SS.Pattern -> Value -> TopLevel ()
+bindPattern rb pat v =
   case pat of
     SS.PImplicit _pos _ ->
       pure ()
@@ -426,18 +398,8 @@ bindPattern rb pat ms v =
       extendEnv xpos x rb Nothing v
     SS.PTuple _pos ps ->
       case v of
-        VTuple vs -> do
-            ppopts <- getPPOpts
-            let mss = case ms of
-                    Nothing ->
-                        repeat Nothing
-                    Just (SS.Forall ks (SS.TyTuple _ ts)) ->
-                        [ Just (SS.Forall ks t) | t <- ts ]
-                    Just t ->
-                        panic "bindPattern" [
-                            "Expected tuple type, got " <> SS.ppSchema ppopts t
-                        ]
-            sequence_ $ zipWith3 (bindPattern rb) ps mss vs
+        VTuple vs ->
+            sequence_ $ zipWith (bindPattern rb) ps vs
         _ -> do
             sc <- getSharedContext
             v' <- liftIO $ ppValue sc v
@@ -575,7 +537,7 @@ applyValues pos funinfo fun args =
             -- value.
             let applyOne (params', namedParams', leftovers) (mbName, arg) = do
                   let dobind param' =
-                        bindPattern SS.ReadOnlyVar param' Nothing arg
+                        bindPattern SS.ReadOnlyVar param' arg
                   case mbName of
                       Nothing ->
                           case params' of
@@ -625,7 +587,7 @@ applyValues pos funinfo fun args =
                     -- realistic alternatives.
                     let bindOneDefault (defl, pat) = do
                           defl' <- interpretExpr defl
-                          bindPattern SS.ReadOnlyVar pat Nothing defl'
+                          bindPattern SS.ReadOnlyVar pat defl'
                     mapM_ bindOneDefault $ Map.elems namedParams'
 
                     -- Run the body.
@@ -989,9 +951,9 @@ interpretExpr expr =
 -- The bodies are interpreted purely.
 interpretDeclGroup :: (?rcx :: RunCtx) => SS.Rebindable -> SS.DeclGroup -> TopLevel ()
 interpretDeclGroup rebindable dg = case dg of
-    SS.NonRecursive (SS.Decl _ pat mt expr) -> do
+    SS.NonRecursive (SS.Decl _ pat _mt expr) -> do
         v <- interpretExpr expr
-        bindPattern rebindable pat mt v
+        bindPattern rebindable pat v
     SS.Recursive ds -> do
         ppopts <- getPPOpts
         let
@@ -1173,7 +1135,7 @@ interpretDoStmt stmt =
           result :: Value <- bindMonadAction pos baseVal
           -- Bind (in the name-binding, not monad-binding sense) the
           -- result to the pattern.
-          liftTopLevel $ bindPattern SS.ReadOnlyVar pat Nothing result
+          liftTopLevel $ bindPattern SS.ReadOnlyVar pat result
       SS.StmtLet _pos rebindable dg -> do
           -- Process the declarations
           liftTopLevel $ interpretDeclGroup rebindable dg
@@ -1326,7 +1288,7 @@ processStmtBind printBinds pos pat expr = do
         printOutLnTop Info $ Text.unpack $ name <> " : " <> ty'
       _ -> return ()
 
-  liftTopLevel $ bindPattern SS.ReadOnlyVar pat (Just (SS.tMono ty)) result
+  liftTopLevel $ bindPattern SS.ReadOnlyVar pat result
 
 -- | Interpret a top-level statement in an interpreter monad (any of the SAWScript monads)
 --   This duplicates the logic in interpretDoStmt for no particularly good reason.

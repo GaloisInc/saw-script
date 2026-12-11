@@ -3112,6 +3112,20 @@ inferSingleStmt prov ctx s = do
 --
 --   The "foralls" argument is a set of tyvars that were mentioned
 --   explicitly and should be forall-bound.
+--
+--   Prior to #3541 and the associated series of changes that shifted
+--   all type handling to the typechecker, there was code in the
+--   interpreter that added types to the interpreter's environment
+--   along with variables when executing patterns. That code
+--   (@bindPattern@) exhibited an issue where, for patterns in a
+--   `DeclGroup` belonging to a polymorphic declaration, the type
+--   scheme from the `DeclGroup` had to be passed in and used in
+--   preference, because the types in the pattern would contain the
+--   wrong type variables... even after this code was fixed to update
+--   the patterns with the generalize results. It was never clear what
+--   was going on (might have been related to #3542 somehow, for
+--   example) ...which means it may still be a problem even after many
+--   other things have been changed and fixed. Beware.
 generalize ::
     Map Name Pos -> [Pattern] -> [OutExpr] -> [Type] ->
     TI [(Pattern, OutExpr, Schema)]
