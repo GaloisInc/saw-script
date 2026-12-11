@@ -40,7 +40,7 @@ import qualified CryptolSAWCore.Pretty as CryPP
 import CryptolSAWCore.CryptolEnv
 
 import qualified SAWCentral.AST as AST
-import SAWCentral.Value (TopLevelRW(..))
+import SAWCentral.Value (TopLevelRO(..))
 
 import qualified SAWScript.Typechecker as Ty
 import SAWScript.REPL.Monad
@@ -50,7 +50,7 @@ import Control.Monad.IO.Class (liftIO)
 -- | Get visible Cryptol variable names.
 getCryptolExprNames :: REPL [Text]
 getCryptolExprNames =
-  do sc <- rwSharedContext <$> getTopLevelRW
+  do sc <- roSharedContext <$> getTopLevelRO
      cenv <- getCryptolEnv
      fNames <- liftIO $ getNamingEnv sc cenv
      let keys = Map.keys (MN.namespaceMap NSValue fNames)
@@ -59,7 +59,7 @@ getCryptolExprNames =
 -- | Get visible Cryptol type names.
 getCryptolTypeNames :: REPL [Text]
 getCryptolTypeNames = 
-  do sc <- rwSharedContext <$> getTopLevelRW
+  do sc <- roSharedContext <$> getTopLevelRO
      cenv <- getCryptolEnv
      fNames <- liftIO $ getNamingEnv sc cenv
      let keys = Map.keys (MN.namespaceMap NSType fNames)

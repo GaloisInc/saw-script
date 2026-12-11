@@ -1415,7 +1415,7 @@ interpretReplStmts tlhook pshook tcenv stmts = do
 
 -- | Hook for AutoMatch
 stmtInterpreter :: StmtInterpreter
-stmtInterpreter ro rw stmts = do
+stmtInterpreter ro _rw stmts = do
   -- What AutoMatch provides is supposed to be a full script for the
   -- syntactic top level, not a do-block. Run it with interpretTopStmt
   -- so as to (a) get the right behavior (as long as interpretTopStmt
@@ -1445,7 +1445,7 @@ stmtInterpreter ro rw stmts = do
   (ro', rw', tcenv) <- buildTopLevelEnv opts scriptArgv tlhook pshook
 
   -- however, let's keep the user's printing options
-  ppopts <- scGetPPOpts $ rwSharedContext rw
+  ppopts <- scGetPPOpts $ roSharedContext ro
 
   let (msgs, (stmts', tcenv')) = Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts
   let dispatch msg = case msg of
@@ -1614,7 +1614,8 @@ buildTopLevelEnv opts scriptArgv tlhook pshook = do
          _ -> return Nothing
        Crucible.withHandleAllocator $ \halloc -> do
        let ro0 = TopLevelRO
-                   { roOptions = opts
+                   { roSharedContext = sc
+                   , roOptions = opts
                    , roArgv = scriptArgv
                    , roHandleAlloc = halloc
                    , roProxy = proxy
@@ -1639,7 +1640,6 @@ buildTopLevelEnv opts scriptArgv tlhook pshook = do
                    , rwStackTrace = Trace.empty
                    , rwDirStack   = []
                    , rwProofs     = []
-                   , rwSharedContext = sc
                    , rwSolverCache = mb_cache
                    , rwTheoremDB = emptyTheoremDB
                    , rwJVMTrans   = jvmTrans
@@ -3126,7 +3126,7 @@ set_cryptol_tc_timeout t = do
 
 modifyPPOpts :: (PPS.Opts -> PPS.Opts) -> TopLevel ()
 modifyPPOpts f = do
-  sc <- gets rwSharedContext
+  sc <- asks roSharedContext
   liftIO $ scModifyPPOpts sc f
 
 set_ascii :: Bool -> TopLevel ()

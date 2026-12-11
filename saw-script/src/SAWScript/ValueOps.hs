@@ -46,7 +46,7 @@ import Control.Monad.Catch (MonadThrow(..), try)
 import Control.Monad.State (get, gets, modify, put)
 import qualified Control.Exception as X
 import Control.Monad.IO.Class (liftIO)
-import Control.Monad.Reader (local)
+import Control.Monad.Reader (asks, local)
 
 import Data.Text (Text)
 import qualified Data.Text as Text (pack, unpack)
@@ -147,19 +147,17 @@ data TopLevelCheckpoint =
 --
 makeCheckpoint :: TopLevel TopLevelCheckpoint
 makeCheckpoint = do
+    sc <- asks roSharedContext
     rw <- get
-    scc <- liftIO $ checkpointSharedContext (rwSharedContext rw)
+    scc <- liftIO $ checkpointSharedContext sc
     return $ TopLevelCheckpoint rw scc
 
 -- | Restore a SAWScript checkpoint.
 restoreCheckpoint :: TopLevelCheckpoint -> TopLevel ()
 restoreCheckpoint (TopLevelCheckpoint chk'rw scc) = do
-     now'rw <- getTopLevelRW
+     sc <- asks roSharedContext
 
      -- Restore the SAWCore state.
-     -- (The SharedContext handle doesn't change; it doesn't matter
-     -- which reference to it we use.)
-     let sc = rwSharedContext now'rw
      liftIO $ restoreSharedContext scc sc
      putTopLevelRW chk'rw
 

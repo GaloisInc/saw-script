@@ -317,7 +317,8 @@ initialState readFileFn =
        Just path | not (null path) -> Just <$> lazyOpenSolverCache opts path
        _ -> return Nothing
      let ro = TopLevelRO
-                { roOptions = opts
+                { roSharedContext = sc
+                , roOptions = opts
                 , roArgv = []
                 , roHandleAlloc = halloc
 #if USE_BUILTIN_ABC
@@ -336,7 +337,6 @@ initialState readFileFn =
                 , rwDirStack = []
                 , rwSolverCache = mb_cache
                 , rwTheoremDB = emptyTheoremDB
-                , rwSharedContext = sc
                 , rwJVMTrans = jvmTrans
                 , rwSMTArrayMemoryModel = False
                 , rwProfilingFile = Nothing
@@ -553,13 +553,13 @@ instance IsServerVal Adt where
 
 getPPOpts :: SAWState -> IO PPS.Opts
 getPPOpts st = do
-  let sc = rwSharedContext $ st ^. sawTopLevelRW
+  let sc = roSharedContext $ st ^. sawTopLevelRO
   v <- scGetPPOpts sc
   pure $ v
 
 getDisplayNameEnv :: SAWState -> IO DisplayNameEnv
 getDisplayNameEnv st =
-  scGetNamingEnv (rwSharedContext $ st ^. sawTopLevelRW)
+  scGetNamingEnv (roSharedContext $ st ^. sawTopLevelRO)
 
 setServerVal :: IsServerVal val => ServerName -> val -> Argo.Command SAWState ()
 setServerVal name val =
@@ -594,9 +594,10 @@ getServerValEither (SAWEnv serverEnv) n =
 
 bindCryptolVar :: Text -> TypedTerm -> Argo.Command SAWState ()
 bindCryptolVar x t =
-  do rw <- view sawTopLevelRW <$> Argo.getState
+  do ro <- view sawTopLevelRO <$> Argo.getState
+     rw <- view sawTopLevelRW <$> Argo.getState
      let
-      sc = rwSharedContext rw
+      sc = roSharedContext ro
       cenv = rwGetCryptolEnv rw
      cenv' <- liftIO $ bindExtraVar sc (Cryptol.mkIdent x, t) cenv
      Argo.modifyState $ over sawTopLevelRW $ rwSetCryptolEnv $ cenv'
