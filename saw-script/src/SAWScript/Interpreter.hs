@@ -32,7 +32,6 @@ import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Reader (asks, ask)
 import Control.Monad.State (gets, get, put, modify)
 import qualified Data.ByteString as BS
-import Data.Foldable (foldlM)
 import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Map as Map
 import Data.Map ( Map )
@@ -1331,15 +1330,11 @@ processStmtBind printBinds pos pat expr = do
 
 -- | Interpret a top-level statement in an interpreter monad (any of the SAWScript monads)
 --   This duplicates the logic in interpretDoStmt for no particularly good reason.
---
---   Note: we pass around the `TCIncremental` handle because it can't
---   live in the monad state as long as that comes from saw-central.
 interpretTopStmt :: (InterpreterMonad m, ?rcx :: RunCtx) =>
   Bool {-^ whether to print non-unit result values -} ->
-  TCIncremental ->
   SS.Stmt ->
-  m TCIncremental
-interpretTopStmt printBinds tcenv stmt = do
+  m ()
+interpretTopStmt printBinds stmt = do
   case stmt of
 
     SS.StmtBind pos pat expr -> do
@@ -1389,8 +1384,6 @@ interpretTopStmt printBinds tcenv stmt = do
     SS.StmtPushdir _ dir -> liftTopLevel $ pushdir dir
     SS.StmtPopdir _ -> liftTopLevel popdir
 
-  return tcenv
-
 -- | Interpret multiple (syntactic top-level) statements in an
 --   interpreter monad. In practice this will be only the REPL monads,
 --   `TopLevel` and `ProofScript`, but in principle could be any of
@@ -1403,15 +1396,12 @@ interpretReplStmts ::
     InterpreterMonad m =>
     TopLevelShellHook ->
     ProofScriptShellHook ->
-    TCIncremental ->
     [SS.Stmt] ->
-    m TCIncremental
-interpretReplStmts tlhook pshook tcenv stmts = do
+    m ()
+interpretReplStmts tlhook pshook stmts = do
   let printBinds = True
   let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
-  -- foldlM's function arg takes TCIncremental -> Stmt -> m TCIncremental
-  -- so we can use interpretTopStmt directly
-  foldlM (interpretTopStmt printBinds) tcenv stmts
+  mapM_ (interpretTopStmt printBinds) stmts
 
 -- | Hook for AutoMatch
 stmtInterpreter :: StmtInterpreter
@@ -1447,7 +1437,7 @@ stmtInterpreter ro _rw stmts = do
   -- however, let's keep the user's printing options
   ppopts <- scGetPPOpts $ roSharedContext ro
 
-  let (msgs, (stmts', tcenv')) = Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts
+  let (msgs, (stmts', _tcenv')) = Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts
   let dispatch msg = case msg of
         Ty.Error pos msg' -> Cons.errDP' pos msg'
         Ty.Warning pos msg' -> Cons.warnP' pos msg'
@@ -1459,7 +1449,7 @@ stmtInterpreter ro _rw stmts = do
   Cons.checkFail
 
   let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
-  let m = foldlM (interpretTopStmt False) tcenv' stmts'
+  let m = mapM_ (interpretTopStmt False) stmts'
   _ <- runTopLevel m ro' rw'
   return ()
 
@@ -1508,24 +1498,21 @@ interpretFile tlhook pshook tcenv0 file runMain =
                 panic "interpretFile" ["Last statement of file not a popdir"]
 
       -- Run a statement, using the Nothing slot to call `runMain`.
-      let runStmt tcenv ms = case ms of
+      let runStmt ms = case ms of
             Nothing -> do
                 -- Note that interpretMain calls a function and can't
                 -- update tcenv; it only uses it at all to inspect the
                 -- type of the main it finds.
-                when runMain $ interpretMain tcenv
-                pure tcenv
+                when runMain $ interpretMain tcenv1
             Just s ->
-                stmtWithPrint tcenv s
+                stmtWithPrint s
 
       -- Run all the statements, including any "main".
-      -- Discard the ultimate typechecker environment, because we're
-      -- done with it when we get to the end of the file.
-      _tcenv' <- foldlM runStmt tcenv1 stmts'
+      mapM_ runStmt stmts'
 
       writeVerificationSummary
 
-    stmtWithPrint tcenv s = do
+    stmtWithPrint s = do
       let withPos str =
             unlines $ ("[output] at " ++ show (SS.getPos s) ++ ": ") :
                       map (\l -> "\t"  ++ l) (lines str)
@@ -1534,9 +1521,9 @@ interpretFile tlhook pshook tcenv0 file runMain =
         let wrapPrint oldFn = \lvl str -> oldFn lvl (withPos str)
             withPrint opts = opts { printOutFn = wrapPrint (printOutFn opts) }
         in
-        withOptions withPrint (interpretTopStmt False tcenv s)
+        withOptions withPrint (interpretTopStmt False s)
       else
-        interpretTopStmt False tcenv s
+        interpretTopStmt False s
 
 -- | Evaluate the value called 'main' from the current environment.
 interpretMain :: (?rcx :: RunCtx) => TCIncremental -> TopLevel ()
