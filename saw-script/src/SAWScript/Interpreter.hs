@@ -3469,8 +3469,15 @@ data PrimType = PrimType {
     -- FUTURE: add doc strings for these?
 }
 
-data Primitive
-  = Primitive
+data RawPrimitive = RawPrimitive {
+    rawType :: Text,
+    rawFn   :: SS.Type -> Text -> Value,
+    rawLife :: PrimitiveLifecycle,
+    rawDoc  :: [Text]
+ }
+
+data CookedPrimitive
+  = CookedPrimitive
     { primitiveType :: SS.Schema
     , primitiveRawType :: Text
     , primitiveLife :: PrimitiveLifecycle
@@ -3555,11 +3562,7 @@ primTypes =
 --     ****************************************************************
 --
 
--- The table here needs the typechecker environment threaded through
--- it so as to check the types of the primitives and remember them.
-type RawPrimitive = TCIncremental -> ((SS.Name, Primitive), TCIncremental)
-
-rawprimitives :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) => [RawPrimitive]
+rawprimitives :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) => [(SS.Name, RawPrimitive)]
 rawprimitives =
   [
     ------------------------------------------------------------
@@ -8530,49 +8533,43 @@ rawprimitives =
   ]
 
   where
-    -- Note that RawPrimitive is a state transformer on TCIncremental,
-    -- and the full raw builtins table is a list of them. This is why
-    -- there's an "extra" argument `tcenv` here.
-    prim :: Text -> Text ->
+    -- Constructor for primitives table entries. This basically
+    -- exists to avoid excess syntactic separators in the table.
+    prim ::
+        -- | Name.
+        Text ->
+        -- | Type, as a SAWScript type scheme to be parsed.
+        Text ->
+        -- | Function, embedded using one of the wrappers below.
         (SS.Type -> Text -> Value) ->
+        -- | Lifecycle.
         PrimitiveLifecycle ->
+        -- | Doc string.
         [Text] ->
-        RawPrimitive
-    prim name ty fn lc doc tcenv = ((name, entry), tcenv')
-      where
-        entry = Primitive {
-            primitiveType = ty',
-            primitiveRawType = ty,
-            primitiveDoc  = doc,
-            primitiveFn   = fn ty'' name,
-            primitiveLife = lc
+        -- | Resulting table entry.
+        (Text, RawPrimitive)
+    prim name ty fn lc doc = (name, entry)
+        where entry = RawPrimitive {
+            rawType = ty,
+            rawFn   = fn,
+            rawLife = lc,
+            rawDoc  = doc
         }
-        -- Beware: errors in the type will only be detected when the
-        -- type is actually looked at by something, like :env, :t,
-        -- :search, or a direct use of the builtin. This is one of the
-        -- reasons we have a :env call in the test suite, even though
-        -- it requires maintenance for every change to the builtins.
-        -- Otherwise the panics in readBuiltinPure can go unnoticed.
-        (ty', tcenv') = Loader.readBuiltinPure name lc tcenv ty
-        ty'' = case ty' of
-            SS.Forall _ t -> t
 
+    -- Embed any ordinary Haskell function or value. Pure values
+    -- become pure SAWScript values. Monadic values are embedded as
+    -- monadic SAWScript values.
+    --
+    -- The name is misleading. We should come up with a new one,
+    -- maybe just "embed". XXX
     pureVal :: forall t. IsValue t => t -> SS.Type -> Text -> Value
     pureVal x ty name = toValue ty name x
 
-    -- pureVal can be used for anything with an IsValue instance,
-    -- including functions and monadic functions. However, there are
-    -- two kinds of functions in TopLevel that we might embed: those
-    -- that are meant to be "pure" in SAWScript, and those that
-    -- execute in SAWScript's own TopLevel. The former need to use
-    -- funVal* instead. The IsValue instances are intended for
-    -- functions in TopLevel that execute in SAWScript TopLevel. If
-    -- you use that with a function meant to be "pure", you get a
-    -- function that returns a VTopLevel instead of executing.
+    -- Embed monadic Haskell functions of up to three arguments as
+    -- "pure" functions in SAWScript. (Cases for more arguments are
+    -- easily added, but require extensive cutpaste.)
     --
-    -- XXX: come up with a clearer name for these... not to mention
-    -- pureVal... considering that it's the "pure" ones that _don't_
-    -- use pureVal...
+    -- XXX: the names are misleading.
 
     funVal1 :: forall a t. (FromValue a, IsValue t) => (a -> TopLevel t)
                -> SS.Type -> Text -> Value
@@ -8610,17 +8607,41 @@ rawprimitives =
         OneMorePositionalArg $ \c ->
           toValue ty' name <$> f (fromValue FromArgument a) (fromValue FromArgument b) (fromValue FromArgument c)
 
+-- | "Cook" a primitive: typecheck it.
+cookPrimitive :: Text -> RawPrimitive -> TCIncremental -> (CookedPrimitive, TCIncremental)
+cookPrimitive name rawprim tcenv =
+    -- Beware: errors in the type will only be detected when the
+    -- type is actually looked at by something, like :env, :t,
+    -- :search, or a direct use of the builtin. This is one of the
+    -- reasons we have a :env call in the test suite, even though
+    -- it requires maintenance for every change to the builtins.
+    -- Otherwise the panics in readBuiltinPure can go unnoticed.
+    let ty = rawType rawprim
+        lc = rawLife rawprim
+        (ty', tcenv') = Loader.readBuiltinPure name lc tcenv ty
+        ty'' = case ty' of
+            SS.Forall _ t -> t
+        cooked = CookedPrimitive {
+            primitiveType = ty',
+            primitiveRawType = ty,
+            primitiveFn   = (rawFn rawprim) ty'' name,
+            primitiveLife = lc,
+            primitiveDoc  = rawDoc rawprim
+        }
+    in
+    (cooked, tcenv')
+
 -- The "cooked" primitives table that's been typechecked, and includes
 -- the resulting typing environment.
 --
 -- Note: it doesn't matter what order we process the primitives in, so
 -- this uses foldr because it's generally preferred in Haskell.
 primitives :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
-    TCIncremental -> (Map SS.Name Primitive, TCIncremental)
+    TCIncremental -> (Map SS.Name CookedPrimitive, TCIncremental)
 primitives tcenv0 =
-    let once rawprim (tbl, tcenv) =
-            let ((name, prim), tcenv') = rawprim tcenv in
-            let tbl' = Map.insert name prim tbl in
+    let once (name, raw) (tbl, tcenv) =
+            let (cooked, tcenv') = cookPrimitive name raw tcenv in
+            let tbl' = Map.insert name cooked tbl in
             (tbl', tcenv')
     in
     foldr once (Map.empty, tcenv0) rawprimitives
