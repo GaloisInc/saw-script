@@ -3469,21 +3469,12 @@ data PrimType = PrimType {
     -- FUTURE: add doc strings for these?
 }
 
-data RawPrimitive = RawPrimitive {
-    rawType :: Text,
-    rawFn   :: SS.Type -> Text -> Value,
-    rawLife :: PrimitiveLifecycle,
-    rawDoc  :: [Text]
+data Primitive = Primitive {
+    primitiveType :: Text,
+    primitiveFn   :: SS.Type -> Text -> Value,
+    primitiveLife :: PrimitiveLifecycle,
+    primitiveDoc  :: [Text]
  }
-
-data CookedPrimitive
-  = CookedPrimitive
-    { primitiveType :: SS.Schema
-    , primitiveRawType :: Text
-    , primitiveLife :: PrimitiveLifecycle
-    , primitiveDoc  :: [Text]
-    , primitiveFn   :: Value
-    }
 
 -- | Primitive types, that is, builtin types used by the primitives.
 --
@@ -3562,7 +3553,7 @@ primTypes =
 --     ****************************************************************
 --
 
-rawprimitives :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) => [(SS.Name, RawPrimitive)]
+rawprimitives :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) => [(SS.Name, Primitive)]
 rawprimitives =
   [
     ------------------------------------------------------------
@@ -8547,13 +8538,13 @@ rawprimitives =
         -- | Doc string.
         [Text] ->
         -- | Resulting table entry.
-        (Text, RawPrimitive)
+        (Text, Primitive)
     prim name ty fn lc doc = (name, entry)
-        where entry = RawPrimitive {
-            rawType = ty,
-            rawFn   = fn,
-            rawLife = lc,
-            rawDoc  = doc
+        where entry = Primitive {
+            primitiveType = ty,
+            primitiveFn   = fn,
+            primitiveLife = lc,
+            primitiveDoc  = doc
         }
 
     -- Embed any ordinary Haskell function or value. Pure values
@@ -8607,44 +8598,65 @@ rawprimitives =
         OneMorePositionalArg $ \c ->
           toValue ty' name <$> f (fromValue FromArgument a) (fromValue FromArgument b) (fromValue FromArgument c)
 
--- | "Cook" a primitive: typecheck it.
-cookPrimitive :: Text -> RawPrimitive -> TCIncremental -> (CookedPrimitive, TCIncremental)
-cookPrimitive name rawprim tcenv =
+-- | "Cook" a primitive: typecheck it, and add the extra bits
+--   that go into the runtime value environment.
+cookPrimitive ::
+    Text -> Primitive -> TCIncremental ->
+    ((SS.Pos, Value, Maybe [Text]), TCIncremental)
+cookPrimitive name prim tcenv =
+    -- Typecheck the primitive and load it into the typechecker state.
+    --
     -- Beware: errors in the type will only be detected when the
     -- type is actually looked at by something, like :env, :t,
     -- :search, or a direct use of the builtin. This is one of the
     -- reasons we have a :env call in the test suite, even though
     -- it requires maintenance for every change to the builtins.
     -- Otherwise the panics in readBuiltinPure can go unnoticed.
-    let ty = rawType rawprim
-        lc = rawLife rawprim
-        (ty', tcenv') = Loader.readBuiltinPure name lc tcenv ty
-        ty'' = case ty' of
-            SS.Forall _ t -> t
-        cooked = CookedPrimitive {
-            primitiveType = ty',
-            primitiveRawType = ty,
-            primitiveFn   = (rawFn rawprim) ty'' name,
-            primitiveLife = lc,
-            primitiveDoc  = rawDoc rawprim
-        }
+    let (ty', tcenv') =
+          let lc = primitiveLife prim
+              ty = primitiveType prim
+          in
+          Loader.readBuiltinPure name lc tcenv ty
     in
-    (cooked, tcenv')
-
--- The "cooked" primitives table that's been typechecked, and includes
--- the resulting typing environment.
---
--- Note: it doesn't matter what order we process the primitives in, so
--- this uses foldr because it's generally preferred in Haskell.
-primitives :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
-    TCIncremental -> (Map SS.Name CookedPrimitive, TCIncremental)
-primitives tcenv0 =
-    let once (name, raw) (tbl, tcenv) =
-            let (cooked, tcenv') = cookPrimitive name raw tcenv in
-            let tbl' = Map.insert name cooked tbl in
-            (tbl', tcenv')
+    let val =
+          -- Construct the value. The embedding mechanism needs the
+          -- type (or at least, the RHS of the schema) for checking
+          -- that the SAWScript type matches the Haskell type. Plus,
+          -- provide the name so we know what broke if that fails.
+          let fn = primitiveFn prim
+              ty'' = case ty' of
+                  SS.Forall _ t -> t
+          in
+          fn ty'' name
     in
-    foldr once (Map.empty, tcenv0) rawprimitives
+    let doc =
+          -- Construct the full docstring.
+          let header = [
+                  "Description",
+                  "-----------",
+                  ""
+               ]
+              lifelines = case primitiveLife prim of
+                  Current -> []
+                  WarnDeprecated -> ["DEPRECATED AND WILL WARN", ""]
+                  HideDeprecated -> ["DEPRECATED AND UNAVAILABLE BY DEFAULT", ""]
+                  Experimental -> ["EXPERIMENTAL", ""]
+              namelines = [
+                  -- Use the original text version of the type, so any
+                  -- optional parameters print where they were strategically
+                  -- placed by hand, and in the original order, not all
+                  -- shifted to the end or the beginning and sorted
+                  -- alphabetically. (Currently the printer prints them all at
+                  -- the end; all at the beginning is easy, anything else is a
+                  -- lot more complicated, and we lose the original order
+                  -- regardless.)
+                  "    " <> name <> " : " <> (primitiveType prim),
+                  ""
+               ]
+          in
+          header <> lifelines <> namelines <> primitiveDoc prim
+    in
+    ((SS.PosInternal "<<builtin>>", val, Just doc), tcenv')
 
 -- | Initial value environment for the interpreter.
 --
@@ -8664,37 +8676,19 @@ primValueEnv ::
    TCIncremental ->   
    (Map SS.Name (SS.Pos, Value, Maybe [Text]),
     TCIncremental)
-primValueEnv tcenv = (varenv, tcenv')
-  where
-      (primtbl, tcenv') = primitives tcenv
-      varenv = Map.mapWithKey extract primtbl
-      header = [
-          "Description",
-          "-----------",
-          ""
-       ]
-      tag p = case primitiveLife p of
-          Current -> []
-          WarnDeprecated -> ["DEPRECATED AND WILL WARN", ""]
-          HideDeprecated -> ["DEPRECATED AND UNAVAILABLE BY DEFAULT", ""]
-          Experimental -> ["EXPERIMENTAL", ""]
-      name n p = [
-          -- Use the raw (original text) version of the type, so any
-          -- optional parameters print where they were strategically
-          -- placed by hand, and in the original order, not all
-          -- shifted to the end or the beginning and sorted
-          -- alphabetically. (Currently the printer prints them all at
-          -- the end; all at the beginning is easy, anything else is a
-          -- lot more complicated, and we lose the original order
-          -- regardless.)
-          "    " <> n <> " : " <> (primitiveRawType p),
-          ""
-       ]
-      doc n p =
-          header <> tag p <> name n p <> primitiveDoc p
-      extract n p =
-          let pos = SS.PosInternal "<<builtin>>" in
-          (pos, primitiveFn p, Just $ doc n p)
+primValueEnv tcenv0 =
+    -- Note: it doesn't matter what order we process the primitives in, so
+    -- this uses foldr because it's generally preferred in Haskell.
+    let
+      once (name, raw) (tbl, tcenv) =
+            let (cooked, tcenv') = cookPrimitive name raw tcenv in
+            let tbl' = Map.insert name cooked tbl in
+            (tbl', tcenv')
+    in
+    let
+      (varenv, tcenv') = foldr once (Map.empty, tcenv0) rawprimitives
+    in
+    (varenv, tcenv')
 
 primEnviron :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
     CEnv.CryptolEnv -> (Environ, TCIncremental)
