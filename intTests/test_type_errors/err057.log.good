@@ -1,4 +1,4 @@
-Loading file "err057.saw"
+Note: Loading file "err057.saw"
 err057.saw:4:7-4:8: Error: Unbound variable: "_"
 print _;
       ^

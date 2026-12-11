@@ -1,4 +1,4 @@
-Loading file "err012.saw"
+Note: Loading file "err012.saw"
 err012.saw:12:2-12:17: Error: Monadic bind with the wrong monad; found LLVMSetup but expected TopLevel
 (a : Int) <- f 3;
  ^^^^^^^^^^^^^^^

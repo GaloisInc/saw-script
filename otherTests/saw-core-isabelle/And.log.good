@@ -1,5 +1,5 @@
-Loading file "And.saw"
-Loading file "saw/isa_test.saw"
+Note: Loading file "And.saw"
+Note: Loading file "saw/isa_test.saw"
 Successfully translated theory And
 Translation successful. Generating theory files...
 Generating And.thy

@@ -1,4 +1,4 @@
-Loading file "test_cryptol_module_sha512.saw"
+Note: Loading file "test_cryptol_module_sha512.saw"
 Malformed term: let { L@free : Num;
                       blocks@free : seq L@free (seq (TCNum 16) (seq (TCNum 64) Bool));
                       _x`1 = TCNum 1;

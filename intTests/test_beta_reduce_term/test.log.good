@@ -1,4 +1,4 @@
-Loading file "test.saw"
+Note: Loading file "test.saw"
 \(u1298 : isort 0) -> \(x : u1298) -> x
 True
 12

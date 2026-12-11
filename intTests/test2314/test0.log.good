@@ -1,3 +1,3 @@
-Loading file "test0.saw"
+Note: Loading file "test0.saw"
 test0.saw:1:2-1:4: Error: Invalid character escape in string
 FAILED

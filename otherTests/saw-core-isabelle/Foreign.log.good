@@ -1,5 +1,5 @@
-Loading file "Foreign.saw"
-Loading file "saw/isa_test.saw"
+Note: Loading file "Foreign.saw"
+Note: Loading file "saw/isa_test.saw"
 Successfully translated theory Foreign
 Translation successful. Generating theory files...
 Generating Foreign.thy

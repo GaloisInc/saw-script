@@ -1,4 +1,4 @@
-Loading file "args014.saw"
+Note: Loading file "args014.saw"
 args014.saw:3:18-3:19: Warning: Redeclaration of x
 let f x?=3 () = \x?=4 () -> ();
                  ^

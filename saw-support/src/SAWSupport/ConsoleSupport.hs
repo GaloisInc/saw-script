@@ -8,6 +8,10 @@ Stability   : provisional
 
 This module contains infrastructure for use by /implementations/ of
 the material in "SAWSupport.Console".
+
+Update: as of 20261210 it seems likely that real implementations will
+be wrappers around "SAWCore.Console" instead. If that pans out, much
+(but not all) of what's in here is obsolete.
 -}
 
 module SAWSupport.ConsoleSupport (
@@ -135,10 +139,7 @@ warnP say pos msg = do
 --   terms of a function @say@ for issuing a single message.
 noteN :: SayFunc m -> Text -> m ()
 noteN say msg =
-    -- XXX: it is probably good to insert "Notice:" as I'd planned...
-    -- XXX: but not quite yet: it creates a huge test footprint.
-    --say $ "Notice: " <> msg
-    say msg
+    say $ "Note: " <> msg
 
 -- | Backend for `SAWConsole.noteP` and `SAWConsole.noteX` in
 --   `SAWConsole.SAWConsole` in terms of a function @say@ for issuing
@@ -146,7 +147,7 @@ noteN say msg =
 noteP :: IsPosition pos => SayFunc m -> pos -> Text -> m ()
 noteP say pos msg = do
     let pos' = ppPosition pos
-    say $ pos' <> ": Notice: " <> msg
+    say $ pos' <> ": Note: " <> msg
 
 -- | Backend for `SAWConsole.commentN` in `SAWConsole.SAWConsole` in
 --   terms of a function @say@ for issuing a single message. This

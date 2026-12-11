@@ -1,4 +1,4 @@
-Loading file "err073.saw"
+Note: Loading file "err073.saw"
 err073.saw:8:23-8:28: Error: Too many arguments to function "f" of type String -> String -> String
 let y = f "abc" "def" "ghi";
                       ^^^^^

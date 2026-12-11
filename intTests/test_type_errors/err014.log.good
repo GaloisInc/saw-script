@@ -1,4 +1,4 @@
-Loading file "err014.saw"
+Note: Loading file "err014.saw"
 err014.saw:12:15-12:18: Error: Record field names do not match.
     Expected: { a : Int }
     Found:    { b : Int }

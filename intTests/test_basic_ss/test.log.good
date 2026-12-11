@@ -1,4 +1,4 @@
-Loading file "test.saw"
+Note: Loading file "test.saw"
 \(x : #(Bool, Bool)) -> x
 \(x : #(Bool, Bool, Bool)) -> x
 \(x : #(Bool, Bool, Bool, Bool)) -> x

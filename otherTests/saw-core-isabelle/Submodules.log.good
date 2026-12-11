@@ -1,5 +1,5 @@
-Loading file "Submodules.saw"
-Loading file "saw/isa_test.saw"
+Note: Loading file "Submodules.saw"
+Note: Loading file "saw/isa_test.saw"
 Successfully translated theory Submodules
 Translation successful. Generating theory files...
 Generating b_w_recordT.thy

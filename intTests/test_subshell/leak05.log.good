@@ -1,8 +1,8 @@
-Loading file "leak05.saw"
+Note: Loading file "leak05.saw"
 should be unbound
 Error: Cryptol: [error] at leak05.saw:12:39--12:40
     Type not in scope: x
-Stack trace:
+Note: Stack trace:
    (builtin) in (callback)
    (builtin) in fails
    leak05.saw:12:17-12:46 in (callback)

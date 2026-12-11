@@ -1,4 +1,4 @@
-Loading file "testImportErrors9.saw"
+Note: Loading file "testImportErrors9.saw"
 Stack trace:
    (builtin) (at top level)
 submodule 'D2' is ambiguous; it could refer to any of these:

@@ -9,8 +9,9 @@ import Data.Set(Set)
 import qualified Data.Set as Set
 import Data.Text(Text)
 
-import qualified SAWCentral.Builtins as SAW
 import qualified SAWCore.SharedTerm as SAW
+import qualified SAWCore.Console as SAW
+import qualified SAWCentral.Builtins as SAW
 import qualified CryptolSAWCore.CryptolEnv as SAW
 import qualified CryptolSAWCore.Prelude as SAW
 import qualified SAWCoreWhat4.ReturnTrip as SAW
@@ -45,6 +46,7 @@ newMirState :: IO (MirState t)
 newMirState =
   do
     sc <- SAW.mkSharedContext
+    SAW.scPrintMessages sc
     SAW.scLoadPreludeModule sc
     SAW.scLoadCryptolModule sc
     env <- newIORef =<< SAW.initCryptolEnv sc

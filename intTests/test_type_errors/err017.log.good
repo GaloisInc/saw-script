@@ -1,4 +1,4 @@
-Loading file "err017.saw"
+Note: Loading file "err017.saw"
 err017.saw:11:11-11:12: Error: Type mismatch.
     Expected: { a : Int, b : Int }
     Found:    Int

@@ -1,4 +1,4 @@
-Loading file "err041.saw"
+Note: Loading file "err041.saw"
 err041.saw:9:11-9:14: Error: Type mismatch.
     Expected: Int
     Found:    String

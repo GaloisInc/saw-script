@@ -96,6 +96,7 @@ import SAWCore.Recognizer (asPi)
 import SAWCore.SATQuery
 import SAWCore.SharedTerm as SC
 import qualified SAWCore.Simulator.Value as Sim
+import SAWCore.Console
 
 -- cryptol-saw-core
 import CryptolSAWCore.GlobalCryptolEnv (getCryptolSettings)
@@ -549,6 +550,10 @@ writeRocqCryptolModule inputFile outputFile notations skips = do
      pure $ getCryptolSettings otherenv
  io $ do
   sc  <- mkSharedContext
+  -- FUTURE: right now this is called only from SAWScript but if we add
+  -- remote API support, which we probably should, we'll want to inherit
+  -- the caller's message state, and feed any resulting messages back, too.
+  scPrintMessages sc
   ()  <- scLoadPreludeModule sc
   ()  <- scLoadCryptolModule sc
   cryptolPrimitivesForSAWCoreModule <- scFindModule sc nameOfCryptolPrimitivesForSAWCoreModule
@@ -591,6 +596,7 @@ writeRocqSAWCorePrelude ::
   IO ()
 writeRocqSAWCorePrelude outputFile notations skips = do
   sc  <- mkSharedContext
+  scPrintMessages sc
   ()  <- scLoadPreludeModule sc
   mm  <- scGetModuleMap sc
   m   <- scFindModule sc nameOfSAWCorePrelude
@@ -606,6 +612,7 @@ writeRocqCryptolPrimitivesForSAWCore ::
   IO ()
 writeRocqCryptolPrimitivesForSAWCore cryFile notations skips = do
   sc <- mkSharedContext
+  scPrintMessages sc
   () <- scLoadPreludeModule sc
   () <- scLoadCryptolModule sc
   () <- scLoadModule sc (emptyModule (mkModuleName ["CryptolPrimitivesForSAWCore"]))

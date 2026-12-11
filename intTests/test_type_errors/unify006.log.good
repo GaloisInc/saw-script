@@ -1,4 +1,4 @@
-Loading file "unify006.saw"
+Note: Loading file "unify006.saw"
 unify006.saw:7:22-7:23: Error: Type mismatch.
     Expected: Bool
     Found:    Int

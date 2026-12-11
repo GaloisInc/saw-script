@@ -1,4 +1,4 @@
-Loading file "err061.saw"
+Note: Loading file "err061.saw"
 err061.saw:4:1-4:19: Error: Redefinition of type Foo
 typedef Foo = Bool;
 ^^^^^^^^^^^^^^^^^^

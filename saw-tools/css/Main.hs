@@ -20,13 +20,13 @@ import qualified Data.AIG.Operations as AIG
 import qualified SAWVersion.Version as Version
 
 import qualified CryptolSAWCore.Cryptol as C
-import           SAWCore.SharedTerm
 import qualified CryptolSAWCore.Prelude as C
 import qualified CryptolSAWCore.CryptolEnv as C
 import qualified CryptolSAWCore.TypedTerm as TT
 
-
 import qualified SAWCoreAIG.BitBlast as BBSim
+
+import           SAWCore.SharedTerm
 
 -- CSS has its own version, because it used to be part of the
 -- cryptol-saw-core package, which for its entire existence was always

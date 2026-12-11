@@ -20,9 +20,9 @@ import           Prettyprinter ((<+>))
 import qualified What4.Interface as W4
 import qualified Lang.Crucible.Backend as Crucible
 import SAWSupport.Position
-import SAWSupport.Console
 import qualified SAWSupport.Pretty as PPS
 import SAWCore.SharedTerm
+import SAWCore.Console
 import SAWCoreWhat4.ReturnTrip
 import SAWCentral.Proof
 import SAWCentral.TopLevel
@@ -101,7 +101,8 @@ computeMinimalContradictingCore ::
   TopLevel ()
 computeMinimalContradictingCore sym methodSpec tactic assumes =
   do
-     liftIO $ warnN "Contradiction detected!"
+     sc <- getSharedContext
+     liftIO $ warnN sc "Contradiction detected!"
      -- test subsets of assumptions of increasing sizes until we find a
      -- contradictory one
      let cores = sortBy (compare `on` length) (subsequences assumes)
@@ -122,5 +123,5 @@ computeMinimalContradictingCore sym methodSpec tactic assumes =
                map once core
 
      opts <- getPPOpts
-     liftIO $ warnN $ PPS.renderText opts result'
-     liftIO $ warnN "Because of the contradiction, the following proofs may be vacuous."
+     liftIO $ warnN sc $ PPS.renderText opts result'
+     liftIO $ warnN sc "Because of the contradiction, the following proofs may be vacuous."

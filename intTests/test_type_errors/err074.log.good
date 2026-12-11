@@ -1,4 +1,4 @@
-Loading file "err074.saw"
+Note: Loading file "err074.saw"
 err074.saw:9:36-9:37: Error: Type mismatch.
     Expected: Int -> t.3
     Found:    Int

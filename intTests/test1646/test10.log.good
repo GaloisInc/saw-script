@@ -1,4 +1,4 @@
-Loading file "test10.saw"
+Note: Loading file "test10.saw"
 test10.saw:7:8-7:9: Warning: Redeclaration of x
    let x = 3;
        ^

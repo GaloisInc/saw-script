@@ -1,5 +1,5 @@
-Loading file "ArithMap.saw"
-Loading file "saw/isa_test.saw"
+Note: Loading file "ArithMap.saw"
+Note: Loading file "saw/isa_test.saw"
 Successfully translated theory ArithMap
 Translation successful. Generating theory files...
 Generating ArithMap.thy

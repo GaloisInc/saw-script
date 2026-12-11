@@ -1,4 +1,4 @@
-Loading file "test.saw"
+Note: Loading file "test.saw"
 let { _x`1 = TCNum 4;
     }
  in ecNumber (TCNum 1) (seq _x`1 Bool) (PLiteralSeqBool _x`1)

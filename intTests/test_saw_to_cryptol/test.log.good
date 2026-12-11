@@ -1,4 +1,4 @@
-Loading file "test.saw"
+Note: Loading file "test.saw"
 if x <$ (100 : [32]) then 100 : [32] else x
 [32]
 if x <$ (100 : [32]) then 100 : [32] else x

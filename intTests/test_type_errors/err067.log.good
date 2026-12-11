@@ -1,4 +1,4 @@
-Loading file "err067.saw"
+Note: Loading file "err067.saw"
 err067.saw:7:1-7:2: Error: Too many arguments to function "f" of type Int -> Int -> TopLevel ()
 g 4 5;
 ^

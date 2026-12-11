@@ -1,4 +1,4 @@
-Loading file "test06a.saw"
+Note: Loading file "test06a.saw"
 Stack trace:
    (builtin) in z3
    test06a.saw:1:13-1:15 in (callback)

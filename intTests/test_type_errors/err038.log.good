@@ -1,4 +1,4 @@
-Loading file "err038.saw"
+Note: Loading file "err038.saw"
 err038.saw:10:16-10:17: Error: Type mismatch.
     Perhaps a function was not given enough arguments?
     Expected: [t.8]

@@ -1,4 +1,4 @@
-Loading file "err042.saw"
+Note: Loading file "err042.saw"
 Stack trace:
    (builtin) (at top level)
 Not a monomorphic type: [t.3]

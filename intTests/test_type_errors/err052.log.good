@@ -1,4 +1,4 @@
-Loading file "err052.saw"
+Note: Loading file "err052.saw"
 err052.saw:8:13-8:25: Error: Inaccessible type: "BisimTheorem"
 typedef t = BisimTheorem;
             ^^^^^^^^^^^^

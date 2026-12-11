@@ -1,4 +1,4 @@
-Loading file "unify002.saw"
+Note: Loading file "unify002.saw"
 unify002.saw:7:13-7:18: Error: Type mismatch.
     Expected: Int
     Found:    String

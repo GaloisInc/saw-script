@@ -1,4 +1,4 @@
-Loading file "err003.saw"
+Note: Loading file "err003.saw"
 == Anticipated failure message ==
 Stack trace:
    (builtin) in w4_unint_z3

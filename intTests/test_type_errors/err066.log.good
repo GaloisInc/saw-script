@@ -1,4 +1,4 @@
-Loading file "err066.saw"
+Note: Loading file "err066.saw"
 err066.saw:8:9-8:10: Error: This expression is not a function (type is Int)
 let y = f ();
         ^

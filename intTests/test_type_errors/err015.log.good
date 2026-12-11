@@ -1,4 +1,4 @@
-Loading file "err015.saw"
+Note: Loading file "err015.saw"
 err015.saw:65:14-65:15: Error: Record field names do not match.
     Expected: {
           amethyst : Int, moonstone : Int, obsidian : Int

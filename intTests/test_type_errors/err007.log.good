@@ -1,4 +1,4 @@
-Loading file "err007.saw"
+Note: Loading file "err007.saw"
 err007.saw:2:1-2:4: Error: Type mismatch.
     Expected: TopLevel t.0
     Found:    [Int]

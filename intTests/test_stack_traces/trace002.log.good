@@ -1,4 +1,4 @@
-Loading file "trace002.saw"
+Note: Loading file "trace002.saw"
 p1
 Stack trace:
    (builtin) in print_stack

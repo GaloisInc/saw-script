@@ -1,4 +1,4 @@
-Loading file "err069.saw"
+Note: Loading file "err069.saw"
 err069.saw:5:14-5:15: Error: Duplicate named argument x
 print (f x=3 x=4 ());
              ^
