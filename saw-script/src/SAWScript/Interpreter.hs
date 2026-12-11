@@ -3212,12 +3212,14 @@ print_value v = do
   v' <- liftIO $ ppValue sc v
   printOutLnTop Info (Text.unpack v')
 
-dump_file_AST :: (?rcx :: RunCtx) =>
-    BuiltinContext -> Options -> Text -> TopLevel ()
-dump_file_AST bic opts filetxt = do
+dump_file_AST :: (?rcx :: RunCtx) => Text -> TopLevel ()
+dump_file_AST filetxt = do
     sc <- getSharedContext
+    basicSS <- getBasicSS
+    opts <- getOptions
     ppopts <- getPPOpts
     ce <- getCryptolEnv
+    let bic = BuiltinContext { biSharedContext = sc, biBasicSS = basicSS }
     liftIO $ do
         let (_, tcenv) = primEnviron opts bic ce
         let file = Text.unpack filetxt
@@ -3225,12 +3227,14 @@ dump_file_AST bic opts filetxt = do
         let dump = Dump.list $ map ASTDump.dumpStmt stmts
         mapM_ putStrLn $ Dump.renderString dump
 
-parser_printer_roundtrip :: (?rcx :: RunCtx) =>
-    BuiltinContext -> Options -> Text -> TopLevel ()
-parser_printer_roundtrip bic opts filetxt = do
+parser_printer_roundtrip :: (?rcx :: RunCtx) => Text -> TopLevel ()
+parser_printer_roundtrip filetxt = do
     sc <- getSharedContext
+    basicSS <- getBasicSS
+    opts <- getOptions
     ppopts <- getPPOpts
     ce <- getCryptolEnv
+    let bic = BuiltinContext { biSharedContext = sc, biBasicSS = basicSS }
     liftIO $ do
       let file = Text.unpack filetxt
       let (_, tcenv) = primEnviron opts bic ce
@@ -3440,8 +3444,8 @@ do_yosys_verify_sequential_sally :: Yo.YosysSequential -> Text -> TypedTerm -> [
 do_yosys_verify_sequential_sally s path q fixed =
   yosys_verify_sequential_sally s (Text.unpack path) q fixed
 
-do_load_sawcore_from_file :: BuiltinContext -> Options -> Text -> TopLevel ()
-do_load_sawcore_from_file _ _ mod_filename =
+do_load_sawcore_from_file :: Text -> TopLevel ()
+do_load_sawcore_from_file mod_filename =
   load_sawcore_from_file (Text.unpack mod_filename)
 
 do_summarize_verification_json :: Text -> TopLevel ()
@@ -3817,14 +3821,14 @@ rawprimitives =
     ]
 
   , prim "dump_file_AST"       "String -> TopLevel ()"
-    (bicVal dump_file_AST)
+    (pureVal dump_file_AST)
     Current
     [ "Load a SAWScript file and dump an ugly representation of the"
     , "abstract syntax."
     ]
 
   , prim "parser_printer_roundtrip"       "String -> TopLevel ()"
-    (bicVal parser_printer_roundtrip)
+    (pureVal parser_printer_roundtrip)
     Current
     [ "Load a SAWScript file and transform the results back to the"
     , "SAWScript concrete syntax."
@@ -4695,7 +4699,7 @@ rawprimitives =
 
   , prim "load_sawcore_from_file"
     "String -> TopLevel ()"
-    (bicVal do_load_sawcore_from_file)
+    (pureVal do_load_sawcore_from_file)
     Experimental
     [ "Load a SAW core module from a file, using the concrete syntax"
     , "parser."
