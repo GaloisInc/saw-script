@@ -273,6 +273,93 @@ files_since() {
   echo "$files"
 }
 
+# Tell git to fetch a branch it might not have. By default, GH Actions
+# does a depth-1 shallow clone. We want to be able to inspect the base
+# of a pull request, and that means we need the clone to have that
+# commit. Caution: this also needs to specify depth 1, or git forgets
+# that you already requested that and pulls everything. So, don't run
+# it against your own tree... in order to prevent doing this by
+# accident, it won't run unless $GIT_IS_FROM_CI is nonempty.
+#
+# If the branch name is empty, don't do anything. This is expected
+# when we aren't handling a pull request.
+git_retrieve_branch() {
+    local branch="$1"
+
+    if [ -z "$GIT_IS_FROM_CI" ]; then
+        echo "$0: git_retrieve_branch: GIT_IS_FROM_CI not set, bailing" 1>&2
+        exit 1
+    fi
+    if [ -z "$branch" ]; then
+        echo "$0: git_retrieve_branch: no branch"
+        return 0
+    fi
+
+    # First we need to add the branch to the branch list, because it
+    # most likely won't be there. If you don't do this, it fetches ok
+    # but you can't see the results.
+    git remote set-branches --add origin "$branch"
+
+    # Now fetch one commit from that branch, and make it also a local
+    # branch so we can refer to it directly.
+    git fetch --depth 1 origin "$branch":"$branch"
+}
+
+# Check the diff of a subtree against the base reference of a pull
+# request and set an output variable based on whether it's nonempty,
+# the idea being that we want to run certain jobs only if there's
+# something changed for them to chew on.
+#
+# If there is no such base reference, assume we should run the job.
+#
+# Also, check for diffs in the CI config, in case those changes
+# affect the jobs we're trying to gate.
+check_diff() {
+    local baseref="$1"
+    local subtree="$2"
+    local varname="$3"
+
+    case "$baseref" in
+        "")
+            # No ref, e.g. we are not running from a pull request
+            echo "check_diff: $2: No ref to diff"
+            output "$varname" true
+            return 0
+            ;;
+        *)
+            # Caution: git diff accepts -q, but ignores it. You need
+            # to use --quiet.
+            echo "check_diff: baseref is $baseref"
+            if ! git diff --quiet -r "$baseref" -- .github; then
+                echo "check_diff: $2: Diffs in .github"
+                output "$varname" true
+                return 0
+            fi
+            if git diff --quiet -r "$baseref" -- "$subtree"; then
+                echo "check_diff: $2: Clean"
+                output "$varname" false
+            else
+                echo "check_diff: $2: Has been changed"
+                output "$varname" true
+            fi
+            ;;
+    esac
+}
+
+# Check for whether the Isabelle exporter tests have changed, to see
+# if we should build the exported files in Isabelle.
+check_isabelle() {
+    local baseref="$1"
+    check_diff "$baseref" otherTests/saw-core-isabelle want-isabelle-run
+}
+
+# Check for whether the Rocq exporter tests have changed, to see
+# if we should build the exported files in Rocq.
+check_rocq() {
+    local baseref="$1"
+    check_diff "$baseref" otherTests/saw-core-rocq want-rocq-run
+}
+
 # Print either true or false if the argument $1 (the event tag from a
 # GH Actions run in ci.yml) is a branch event from a stable branch
 # matching the current SAW version. Branch events have the form
