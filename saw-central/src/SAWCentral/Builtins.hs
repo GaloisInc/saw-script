@@ -569,8 +569,9 @@ execTactic tac =
          do put st'
             return x
 
-quickcheckGoal :: SharedContext -> Integer -> ProofScript ()
-quickcheckGoal sc n = do
+quickcheckGoal :: Integer -> ProofScript ()
+quickcheckGoal n = do
+  sc <- SV.scriptTopLevel $ getSharedContext
   opts <- SV.scriptTopLevel getOptions
   execTactic $ tacticSolve $ \goal -> io $ do
     printOutLn opts Warn $ "WARNING: using quickcheck to prove goal..."
@@ -1175,8 +1176,9 @@ writeSAIGComputedPrim ftxt e n = do
 proveRME :: ProofScript ()
 proveRME = wrapProver [RME] [] Prover.proveRME Set.empty
 
-codegenSBV :: SharedContext -> Text -> [Text] -> Text -> TypedTerm -> TopLevel ()
-codegenSBV sc pathtxt unints fnametxt (TypedTerm _schema t) = do
+codegenSBV :: Text -> [Text] -> Text -> TypedTerm -> TopLevel ()
+codegenSBV pathtxt unints fnametxt (TypedTerm _schema t) = do
+     sc <- getSharedContext
      let path :: FilePath = Text.unpack pathtxt
          fname :: FilePath = Text.unpack fnametxt
      unintSet <- resolveNames unints
@@ -1551,9 +1553,12 @@ satPrintPrim script t = do
 
 -- | Quick check (random test) a term and print the result. The
 -- 'Integer' parameter is the number of random tests to run.
-quickCheckPrintPrim :: SharedContext -> Options -> Integer -> TypedTerm -> IO ()
-quickCheckPrintPrim sc opts numTests tt =
-  do prop <- predicateToProp sc Universal (ttTerm tt)
+quickCheckPrintPrim :: Integer -> TypedTerm -> TopLevel ()
+quickCheckPrintPrim numTests tt = do
+  sc <- getSharedContext
+  opts <- getOptions
+  liftIO $ do
+     prop <- predicateToProp sc Universal (ttTerm tt)
      satq <- propToSATQuery sc mempty prop
      testGen <- prepareSATQuery sc satq
      runManyTests testGen numTests >>= \case

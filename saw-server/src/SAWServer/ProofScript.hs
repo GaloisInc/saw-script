@@ -303,9 +303,8 @@ interpretProofScript (ProofScript ts) = go ts
             W4_Z3 unints          -> return $ SB.w4_unint_z3 unints
         go [Trivial]                  = return $ SB.trivial
         go [Admit]                    = return $ SB.assumeUnsat -- TODO: admit
-        go [Quickcheck n]             = tl $ do
-          sc <- SV.getSharedContext
-          return $ SB.quickcheckGoal sc n
+        go [Quickcheck n]             = tl $
+          return $ SB.quickcheckGoal n
         go (BetaReduceGoal : rest)    = do
           m <- go rest
           return (SB.beta_reduce_goal >> m)

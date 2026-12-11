@@ -4724,7 +4724,7 @@ rawprimitives =
     -- Theorems and theorem statements
 
   , prim "qc_print"            "Int -> Term -> TopLevel ()"
-    (scVal' quickCheckPrintPrim)
+    (pureVal quickCheckPrintPrim)
     Current
     [ "Quick-check a term by applying it to a sequence of random inputs"
     , "and print the results. The 'Int' arg specifies how many tests to"
@@ -5328,7 +5328,7 @@ rawprimitives =
     -- Miscellaneous proof tactics
 
   , prim "quickcheck"          "Int -> ProofScript ()"
-    (scVal quickcheckGoal)
+    (pureVal quickcheckGoal)
     Current
     [ "Quick-check the current goal by applying it to a sequence of"
     , "random inputs. Fail the proof script if the goal returns 'False'"
@@ -6264,7 +6264,7 @@ rawprimitives =
     ]
 
   , prim "codegen"         "String -> [String] -> String -> Term -> TopLevel ()"
-    (scVal codegenSBV)
+    (pureVal codegenSBV)
     Current
     [ "Generate straight-line C code for the given term using SBV."
     , ""
@@ -8614,14 +8614,6 @@ rawprimitives =
         ManyMorePositionalArgs $ \b -> return $
         OneMorePositionalArg $ \c ->
           toValue ty' name <$> f (fromValue FromArgument a) (fromValue FromArgument b) (fromValue FromArgument c)
-
-    scVal :: forall t. IsValue t =>
-             (SharedContext -> t) -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    scVal f ty name _ bic = toValue ty name (f (biSharedContext bic))
-
-    scVal' :: forall t. IsValue t =>
-             (SharedContext -> Options -> t) -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    scVal' f ty name opts bic = toValue ty name (f (biSharedContext bic) opts)
 
     bicVal :: forall t. IsValue t =>
               (BuiltinContext -> Options -> t) -> SS.Type -> Text -> Options -> BuiltinContext -> Value
