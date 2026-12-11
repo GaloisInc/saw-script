@@ -1622,17 +1622,13 @@ buildTopLevelEnv opts scriptArgv tlhook pshook = do
                    , roInitWorkDir = currDir
                    , roBasicSS = ss
                    }
-       let bic = BuiltinContext {
-                   biSharedContext = sc
-                 , biBasicSS = ss
-                 }
        ce0 <- CEnv.initCryptolEnv sc
 
        jvmTrans <- CJ.mkInitialJVMContext halloc
 
        let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
        let ?basicSS = ss
-       let (environ, tcenv) = primEnviron opts bic ce0
+       let (environ, tcenv) = primEnviron ce0
 
        let rw0 = TopLevelRW
                    { rwEnviron = environ
@@ -3217,13 +3213,11 @@ dump_file_AST :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
     Text -> TopLevel ()
 dump_file_AST filetxt = do
     sc <- getSharedContext
-    basicSS <- getBasicSS
     opts <- getOptions
     ppopts <- getPPOpts
     ce <- getCryptolEnv
-    let bic = BuiltinContext { biSharedContext = sc, biBasicSS = basicSS }
     liftIO $ do
-        let (_, tcenv) = primEnviron opts bic ce
+        let (_, tcenv) = primEnviron ce
         let file = Text.unpack filetxt
         (stmts, _tcenv') <- Loader.findAndLoadFile sc opts ppopts tcenv file
         let dump = Dump.list $ map ASTDump.dumpStmt stmts
@@ -3233,14 +3227,12 @@ parser_printer_roundtrip :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
     Text -> TopLevel ()
 parser_printer_roundtrip filetxt = do
     sc <- getSharedContext
-    basicSS <- getBasicSS
     opts <- getOptions
     ppopts <- getPPOpts
     ce <- getCryptolEnv
-    let bic = BuiltinContext { biSharedContext = sc, biBasicSS = basicSS }
     liftIO $ do
       let file = Text.unpack filetxt
-      let (_, tcenv) = primEnviron opts bic ce
+      let (_, tcenv) = primEnviron ce
       (stmts, _tcenv') <- Loader.findAndLoadFile sc opts ppopts tcenv file
       PPS.renderStdout ppopts $ SS.prettyWholeModule stmts
 
@@ -3483,7 +3475,7 @@ data Primitive
     , primitiveRawType :: Text
     , primitiveLife :: PrimitiveLifecycle
     , primitiveDoc  :: [Text]
-    , primitiveFn   :: Options -> BuiltinContext -> Value
+    , primitiveFn   :: Value
     }
 
 -- | Primitive types, that is, builtin types used by the primitives.
@@ -8542,7 +8534,7 @@ rawprimitives =
     -- and the full raw builtins table is a list of them. This is why
     -- there's an "extra" argument `tcenv` here.
     prim :: Text -> Text ->
-        (SS.Type -> Text -> Options -> BuiltinContext -> Value) ->
+        (SS.Type -> Text -> Value) ->
         PrimitiveLifecycle ->
         [Text] ->
         RawPrimitive
@@ -8565,8 +8557,8 @@ rawprimitives =
         ty'' = case ty' of
             SS.Forall _ t -> t
 
-    pureVal :: forall t. IsValue t => t -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    pureVal x ty name _ _ = toValue ty name x
+    pureVal :: forall t. IsValue t => t -> SS.Type -> Text -> Value
+    pureVal x ty name = toValue ty name x
 
     -- pureVal can be used for anything with an IsValue instance,
     -- including functions and monadic functions. However, there are
@@ -8583,8 +8575,8 @@ rawprimitives =
     -- use pureVal...
 
     funVal1 :: forall a t. (FromValue a, IsValue t) => (a -> TopLevel t)
-               -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    funVal1 f ty name _ _ =
+               -> SS.Type -> Text -> Value
+    funVal1 f ty name =
       let ty' = case ty of
             SS.TyFunc _pos (SS.NamedParamInfo 1 []) [_param] _namedParams ret -> ret
             _ -> panic "funVal1" [name <> ": Wrong type signature"]
@@ -8594,8 +8586,8 @@ rawprimitives =
           toValue ty' name <$> f (fromValue FromArgument a)
 
     funVal2 :: forall a b t. (FromValue a, FromValue b, IsValue t) => (a -> b -> TopLevel t)
-               -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    funVal2 f ty name _ _ =
+               -> SS.Type -> Text -> Value
+    funVal2 f ty name =
       let ty' = case ty of
             SS.TyFunc _pos (SS.NamedParamInfo 2 []) [_p1, _p2] _namedParams ret -> ret
             _ -> panic "funVal2" [name <> ": Wrong type signature"]
@@ -8606,8 +8598,8 @@ rawprimitives =
           toValue ty' name <$> f (fromValue FromArgument a) (fromValue FromArgument b)
 
     funVal3 :: forall a b c t. (FromValue a, FromValue b, FromValue c, IsValue t) => (a -> b -> c -> TopLevel t)
-               -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    funVal3 f ty name _ _ =
+               -> SS.Type -> Text -> Value
+    funVal3 f ty name =
       let ty' = case ty of
             SS.TyFunc _pos (SS.NamedParamInfo 3 []) [_p1, _p2, _p3] _namedParams ret -> ret
             _ -> panic "funVal3" [name <> ": Wrong type signature"]
@@ -8648,12 +8640,10 @@ primitives tcenv0 =
 --
 primValueEnv ::
    (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
-   Options ->
-   BuiltinContext ->
    TCIncremental ->   
    (Map SS.Name (SS.Pos, Value, Maybe [Text]),
     TCIncremental)
-primValueEnv opts bic tcenv = (varenv, tcenv')
+primValueEnv tcenv = (varenv, tcenv')
   where
       (primtbl, tcenv') = primitives tcenv
       varenv = Map.mapWithKey extract primtbl
@@ -8683,11 +8673,11 @@ primValueEnv opts bic tcenv = (varenv, tcenv')
           header <> tag p <> name n p <> primitiveDoc p
       extract n p =
           let pos = SS.PosInternal "<<builtin>>" in
-          (pos, (primitiveFn p) opts bic, Just $ doc n p)
+          (pos, primitiveFn p, Just $ doc n p)
 
 primEnviron :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
-    Options -> BuiltinContext -> CEnv.CryptolEnv -> (Environ, TCIncremental)
-primEnviron opts bic cenv =
+    CEnv.CryptolEnv -> (Environ, TCIncremental)
+primEnviron cenv =
     -- Thread the typechecker context through to add the builtin types.
     let tcenv0 =
           let insert tcenv pt =
@@ -8704,7 +8694,7 @@ primEnviron opts bic cenv =
     in
 
     -- Also thread it through while building the value environment.
-    let (varenv1, tcenv1) = primValueEnv opts bic tcenv0 in
+    let (varenv1, tcenv1) = primValueEnv tcenv0 in
 
     -- Do a scope push so the builtins live by themselves in their own
     -- scope layer. This has the result of separating them from the
