@@ -516,14 +516,25 @@ instance AppSubst NamedType where
 -- Therefore, scan the environment and replace any loose unification
 -- variables with abstract types.
 --
--- XXX: we may then proceed to generate new unification variables with
--- the same IDs as were generated elsewhere downstream. This is also
--- not a problem, as long as those variables don't escape. For now,
--- they also can't, for the same reasons. But we will probably want to
--- lift the clumsy restriction on unification variables appearing in
--- top-level bindings, at which point we'll need to restrict them
--- explicitly from "let rebindable" unless we fix this properly by
--- using a global ID supply.
+-- We may then proceed to generate new unification variables with the
+-- same IDs as were generated elsewhere downstream. This is also not a
+-- problem, because the parent and subshell typing environments do not
+-- share state and are never merged. However, we need to make sure
+-- that any _values_ that escape from the subshell remain well typed
+-- in the parent environment. Locking down outstanding unification
+-- variables helps prevent that if we were to introduce more
+-- mutability.
+--
+-- Currently the only objects that can be updated from a subshell are
+-- those bound in the parent with "let rebindable". These are always
+-- let-bindings, so they pass through `generalize` and don't contain
+-- unresolved unification variables. If we were to relax that and
+-- allow for example @rebindable x <- return []@, which leaves @x@'s
+-- type an unresolved unification variable, without this cleaning
+-- process it could be resolved differently in the parent and the
+-- subshell, and then assigned a value in the subshell inconsistent
+-- with the resolution in the parent, and that would breaks type
+-- soundness.
 
 cleanForCapture :: PPS.Opts -> TCIncremental -> TCIncremental
 cleanForCapture ppopts incr =

@@ -1,0 +1,5 @@
+x <- return [];
+y <- return [];
+
+let x' = [x, [3]];
+let y' = [y, [()]];

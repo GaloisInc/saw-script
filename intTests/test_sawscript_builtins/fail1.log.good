@@ -1,5 +1,6 @@
 Note: Loading file "fail1.saw"
 Stack trace:
-   (builtin) (at top level)
-Not a monomorphic type: t.0
+   (builtin) in fail
+   fail1.saw:4:1-4:25 (at top level)
+requested failure
 FAILED
