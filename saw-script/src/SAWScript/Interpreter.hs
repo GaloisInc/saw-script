@@ -13,9 +13,6 @@ Stability   : provisional
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE StandaloneDeriving #-}
--- See Note [-Wincomplete-uni-patterns and irrefutable patterns] in
--- SAWScript.Typechecker
-{-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 
 module SAWScript.Interpreter
   ( TopLevelShellHook,
@@ -172,14 +169,23 @@ type ProofScriptShellHook =
 -- types.
 --
 -- XXX: also it should be moved to ASTUtil once we have such a place.
-getType :: SS.Pattern -> SS.Type
-getType pat = case pat of
-    SS.PImplicit _pos ~(Just t) -> t
-    SS.PWild _pos ~(Just t) -> t
-    SS.PVar _allpos _xpos _x ~(Just t) -> t
+getType :: PPS.Opts -> SS.Pattern -> SS.Type
+getType ppopts pat = case pat of
+    SS.PImplicit _pos mt -> demand mt
+    SS.PWild _pos mt -> demand mt
+    SS.PVar _allpos _xpos _x mt -> demand mt
     SS.PTuple tuplepos pats ->
         let prov = SS.TypeFromElement tuplepos SS.TyCtxPat in
-        SS.TyTuple prov $ map getType pats
+        SS.TyTuple prov $ map (getType ppopts) pats
+  where
+    demand mt = case mt of
+      Just t -> t
+      Nothing ->
+          let pat' = SS.ppPattern ppopts pat in
+          panic "getType" [
+              "Pattern has no type",
+              "Pattern: " <> pat'
+          ]
 
 -- Convert some text to an InputText for cryptol-saw-core.
 toInputText :: SS.Pos -> Text -> CEnv.InputText
@@ -1181,6 +1187,7 @@ processStmtBind ::
   SS.Expr ->
   m ()
 processStmtBind printBinds pos pat expr = do
+  ppopts <- liftTopLevel getPPOpts
 
   -- Eval the expression
   baseVal <- liftTopLevel $ interpretExpr expr
@@ -1191,7 +1198,7 @@ processStmtBind printBinds pos pat expr = do
   -- Note that this type won't include the current monad type, because
   -- it's the type of the value that the pattern on the left of <- is
   -- trying to bind.
-  let ty = getType pat
+  let ty = getType ppopts pat
 
   -- Now bind the resulting value using bindMonadAction.
   --
@@ -1230,7 +1237,6 @@ processStmtBind printBinds pos pat expr = do
     -- Print function type if result was a function
     case ty of
       SS.TyFunc{} -> liftTopLevel $ do
-        ppopts <- getPPOpts
         let ty' = SS.ppType ppopts ty
         printOutLnTop Info $ Text.unpack $ name <> " : " <> ty'
       _ -> return ()
