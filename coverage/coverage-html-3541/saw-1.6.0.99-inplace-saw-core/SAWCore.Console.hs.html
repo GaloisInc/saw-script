@@ -1,0 +1,1106 @@
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<style type="text/css">
+span.lineno { color: white; background: #aaaaaa; border-right: solid white 12px }
+span.nottickedoff { background: yellow}
+span.istickedoff { background: white }
+span.tickonlyfalse { margin: -1px; border: 1px solid #f20913; background: #f20913 }
+span.tickonlytrue  { margin: -1px; border: 1px solid #60de51; background: #60de51 }
+span.funcount { font-size: small; color: orange; z-index: 2; position: absolute; right: 20 }
+span.decl { font-weight: bold }
+span.spaces    { background: white }
+</style>
+</head>
+<body>
+<pre>
+<span class="decl"><span class="nottickedoff">never executed</span> <span class="tickonlytrue">always true</span> <span class="tickonlyfalse">always false</span></span>
+</pre>
+<pre>
+<span class="lineno">    1 </span>{-# LANGUAGE CPP #-}
+<span class="lineno">    2 </span>{-# LANGUAGE ExistentialQuantification #-}
+<span class="lineno">    3 </span>{-# LANGUAGE OverloadedStrings #-}
+<span class="lineno">    4 </span>{-# LANGUAGE RankNTypes #-}
+<span class="lineno">    5 </span>{- |
+<span class="lineno">    6 </span>Module      : SAWCore.Console
+<span class="lineno">    7 </span>Description : Console messages and error printing infrastructure
+<span class="lineno">    8 </span>License     : BSD3
+<span class="lineno">    9 </span>Maintainer  : saw@galois.com
+<span class="lineno">   10 </span>Stability   : provisional
+<span class="lineno">   11 </span>
+<span class="lineno">   12 </span>This module contains the interface and infrastructure for printing
+<span class="lineno">   13 </span>messages to the console at the SAWCore level.
+<span class="lineno">   14 </span>
+<span class="lineno">   15 </span>The printing interface is, necessarily, stateful, so for SAWCore it's
+<span class="lineno">   16 </span>implemented with the state in the `SharedContext`.
+<span class="lineno">   17 </span>
+<span class="lineno">   18 </span>This is intended to be the same interface as &quot;SAWSupport.Console&quot;,
+<span class="lineno">   19 </span>except that each function takes an additional `SharedContext`
+<span class="lineno">   20 </span>argument.
+<span class="lineno">   21 </span>
+<span class="lineno">   22 </span>It is intended to be imported unqualified and the naming is meant to
+<span class="lineno">   23 </span>reflect that.
+<span class="lineno">   24 </span>
+<span class="lineno">   25 </span>However, just as the original version of that design didn't quite
+<span class="lineno">   26 </span>survive contact with the enemy, doing the full implementation at this
+<span class="lineno">   27 </span>level has resulted in some other changes.
+<span class="lineno">   28 </span>
+<span class="lineno">   29 </span>To wit:
+<span class="lineno">   30 </span>
+<span class="lineno">   31 </span>* This implementation supports both printing errors immediately and
+<span class="lineno">   32 </span>  collecting them for retrieval.
+<span class="lineno">   33 </span>  Printing mode is the default, because that way messages don't get
+<span class="lineno">   34 </span>  lost entirely if not explicitly collected.
+<span class="lineno">   35 </span>  Use `scPrintMessages` and `scCollectMessages` to switch modes.
+<span class="lineno">   36 </span>  In collection mode, use `scGetCollectedMessages` to retrieve
+<span class="lineno">   37 </span>  messages for dispatch, and `scGetConsoleTraceFlag` to retrieve
+<span class="lineno">   38 </span>  whether a stack trace has been requested.
+<span class="lineno">   39 </span>  These calls both clear the corresponding state for further work.
+<span class="lineno">   40 </span>
+<span class="lineno">   41 </span>* At the SAWCore level, we don't support the @*X@ forms to insert the
+<span class="lineno">   42 </span>  current execution position.
+<span class="lineno">   43 </span>  At this level we don't have such a thing, and trying to set up a
+<span class="lineno">   44 </span>  callback scheme to get it from higher-level clients that have it
+<span class="lineno">   45 </span>  makes a mess.
+<span class="lineno">   46 </span>  (Here we run in `IO`, so we have no access to state in higher-level
+<span class="lineno">   47 </span>  monads.
+<span class="lineno">   48 </span>  We'd have to demand that the higher-level code store this
+<span class="lineno">   49 </span>  information specifically in an `IORef` and close the `IORef` handle
+<span class="lineno">   50 </span>  in with the callback, or just use the `IORef` as the access
+<span class="lineno">   51 </span>  mechanism directly, which is not what existing higher-level code has
+<span class="lineno">   52 </span>  or wants.)
+<span class="lineno">   53 </span>  Higher-level implementations of the interface can still support the
+<span class="lineno">   54 </span>  @*X@ forms by fetching the current execution position before calling
+<span class="lineno">   55 </span>  down here, or by using the internal functions described in the
+<span class="lineno">   56 </span>  following bullet.
+<span class="lineno">   57 </span>
+<span class="lineno">   58 </span>* Ten extra functions are exported for use of higher-level
+<span class="lineno">   59 </span>  implementations that are using collection mode and want to avoid
+<span class="lineno">   60 </span>  inserting the current execution position until after the messages are
+<span class="lineno">   61 </span>  retrieved.
+<span class="lineno">   62 </span>  These are `consoleInternalErrX`, `consoleInternalErrDX`, etc.
+<span class="lineno">   63 </span>  These functions are prefixed with `consoleInternal` to hopefully
+<span class="lineno">   64 </span>  indicate that they aren't intended for general use.
+<span class="lineno">   65 </span>  They are functionally the same as the unsupported `*X` functions,
+<span class="lineno">   66 </span>  except that they only work in collection mode and aren't intended for
+<span class="lineno">   67 </span>  direct use by general code.
+<span class="lineno">   68 </span>  They will panic in printing mode.
+<span class="lineno">   69 </span>
+<span class="lineno">   70 </span>* Two extra functions are exported for use of higher-level
+<span class="lineno">   71 </span>  implementations that want to produce a stack trace.
+<span class="lineno">   72 </span>  `consoleInternalRequestTrace` sets an internal flag that remembers a
+<span class="lineno">   73 </span>  stack trace was requested.
+<span class="lineno">   74 </span>  This flag is not used here but carried here so higher-level
+<span class="lineno">   75 </span>  implementations don't need their own state.
+<span class="lineno">   76 </span>  (Use `scGetConsoleTraceFlag` to return and clear the flag.
+<span class="lineno">   77 </span>  It works in both collecting and printing modes.)
+<span class="lineno">   78 </span>  `consoleInternalHardFail`, meanwhile, is like `checkFail` except
+<span class="lineno">   79 </span>  fails immediately and unconditionally.
+<span class="lineno">   80 </span>  These functions are prefixed with `internal` to hopefully indicate
+<span class="lineno">   81 </span>  that they aren't intended for general use.
+<span class="lineno">   82 </span>  The idea is that a higher-level `errX` and `errDX` that trigger
+<span class="lineno">   83 </span>  stack traces (per the original plans) can be implemented like this:
+<span class="lineno">   84 </span>
+<span class="lineno">   85 </span>  @
+<span class="lineno">   86 </span>     import qualified SAWCore.Console as SCCons
+<span class="lineno">   87 </span>     errX msg = do
+<span class="lineno">   88 </span>         sc &lt;- getSharedContext
+<span class="lineno">   89 </span>         pos &lt;- getCurrentExecPosition
+<span class="lineno">   90 </span>         liftIO $ SCCons.errDP sc pos msg
+<span class="lineno">   91 </span>         -- Clear the trace flag in case already set
+<span class="lineno">   92 </span>         _ &lt;- liftIO $ SCCons.scGetConsoleTraceFlag
+<span class="lineno">   93 </span>         &lt;generate-and-print-stack-trace&gt;
+<span class="lineno">   94 </span>         liftIO $ SCCons.consoleInternalHardFail sc
+<span class="lineno">   95 </span>     errDX msg = do
+<span class="lineno">   96 </span>         sc &lt;- getSharedContext
+<span class="lineno">   97 </span>         pos &lt;- getCurrentExecPosition
+<span class="lineno">   98 </span>         liftIO $ SCCons.errDP sc pos msg
+<span class="lineno">   99 </span>         liftIO $ SCCons.consoleInternalRequestTrace
+<span class="lineno">  100 </span>     checkFail = do
+<span class="lineno">  101 </span>         sc &lt;- getSharedContext
+<span class="lineno">  102 </span>         trace &lt;- liftIO $ SCCons.scGetConsoleTraceFlag
+<span class="lineno">  103 </span>         when (trace == SCCons.WantTrace) $
+<span class="lineno">  104 </span>             &lt;generate-and-print-stack-trace&gt;
+<span class="lineno">  105 </span>         liftIO $ SCCons.checkFail sc
+<span class="lineno">  106 </span>  @
+<span class="lineno">  107 </span>
+<span class="lineno">  108 </span>  Observe that we must use `errDP` in @errX@ to have the stack trace
+<span class="lineno">  109 </span>  print /after/ the error message.
+<span class="lineno">  110 </span>  That in turn requires access to a hard-fail entry point, not just
+<span class="lineno">  111 </span>  `checkFail`, because in Haskell functions that always throw have a
+<span class="lineno">  112 </span>  different type from those that might throw.
+<span class="lineno">  113 </span>  Note that trying to have this code use a callback to retrieve a
+<span class="lineno">  114 </span>  stack trace has the same problems as trying to use a callback to
+<span class="lineno">  115 </span>  retrieve a position, except more so.
+<span class="lineno">  116 </span>  Also note that while currently it's possible to request a stack
+<span class="lineno">  117 </span>  trace by throwing @Fatal True@, that's a hack, only works in some
+<span class="lineno">  118 </span>  contexts due to exception handling bogosity, and not the way we want
+<span class="lineno">  119 </span>  things to work in the long run. For simplicity and robustness we want
+<span class="lineno">  120 </span>  all prints to happen before throwing.
+<span class="lineno">  121 </span>
+<span class="lineno">  122 </span>  The version that uses `consoleInternalErrDX` instead looks like this:
+<span class="lineno">  123 </span>
+<span class="lineno">  124 </span>  @
+<span class="lineno">  125 </span>     import qualified SAWCore.Console as SCCons
+<span class="lineno">  126 </span>     errX msg = do
+<span class="lineno">  127 </span>         sc &lt;- getSharedContext
+<span class="lineno">  128 </span>         liftIO $ SCCons.consoleInternalErrDX sc msg
+<span class="lineno">  129 </span>         liftIO $ SCCons.consoleInternalRequestTrace
+<span class="lineno">  130 </span>         liftIO $ SCCons.consoleInternalHardFail sc
+<span class="lineno">  131 </span>     errDX msg = do
+<span class="lineno">  132 </span>         sc &lt;- getSharedContext
+<span class="lineno">  133 </span>         liftIO $ SCCons.consoleInternalErrDX sc msg
+<span class="lineno">  134 </span>         liftIO $ SCCons.consoleInternalRequestTrace
+<span class="lineno">  135 </span>     checkFail = do
+<span class="lineno">  136 </span>         sc &lt;- getSharedContext
+<span class="lineno">  137 </span>         liftIO $ SCCons.checkFail sc
+<span class="lineno">  138 </span>  @
+<span class="lineno">  139 </span>
+<span class="lineno">  140 </span>  Note that `consoleInternalErrX` and `consoleInternalErrDX` do /not/ ask for a trace
+<span class="lineno">  141 </span>  themselves; the caller should do that.
+<span class="lineno">  142 </span>
+<span class="lineno">  143 </span>* `progressStep` got renamed to `progressPhase` because everything
+<span class="lineno">  144 </span>   besides its name talks about phases rather than steps.
+<span class="lineno">  145 </span>
+<span class="lineno">  146 </span>* There are two new operations in the progress message interface:
+<span class="lineno">  147 </span>  `progressSuspend` and `progressResume`.
+<span class="lineno">  148 </span>  Implementing the progress message interface for real revealed that,
+<span class="lineno">  149 </span>  while providing `progressInterim` to print additional messages that
+<span class="lineno">  150 </span>  are part of the progress reporting, it may also be necessary to
+<span class="lineno">  151 </span>  print messages that are /not/ part of the progress reporting.
+<span class="lineno">  152 </span>  In cases where the progress reporting and &quot;real&quot; messages are going
+<span class="lineno">  153 </span>  to the same output, inserting other messages will garble it.
+<span class="lineno">  154 </span>  Therefore, `progressSuspend` and `progressResume` should be used
+<span class="lineno">  155 </span>  around other prints when progress reporting is in effect.
+<span class="lineno">  156 </span>  Note that the other console printing functions here do this
+<span class="lineno">  157 </span>  automatically.
+<span class="lineno">  158 </span>  Probably, there should not be other prints that don't come here;
+<span class="lineno">  159 </span>  however, because of the large number of libraries SAW sits on top
+<span class="lineno">  160 </span>  of, most of which don't really have any real printing hygiene, it's
+<span class="lineno">  161 </span>  difficult to ensure that.
+<span class="lineno">  162 </span>  If these end up unused in the long term, they can be removed.
+<span class="lineno">  163 </span>
+<span class="lineno">  164 </span>* I believe the intent of the string arguments to `progressStart` and
+<span class="lineno">  165 </span>  `progressPhase` was to set separate strings that would be both part
+<span class="lineno">  166 </span>  of the printing.
+<span class="lineno">  167 </span>  However, I apparently never wrote down what the argument to
+<span class="lineno">  168 </span>  `progressStart` was supposed to be, so I'm not sure; it's reasonable
+<span class="lineno">  169 </span>  to interpret it as being intended to be the initial phase string.
+<span class="lineno">  170 </span>  Currently the initial/default phase is &quot;Working&quot;, and the string
+<span class="lineno">  171 </span>  passed to `progressStart` is a prefix across the whole session,
+<span class="lineno">  172 </span>  which this code remembers so the caller doesn't have to pass it
+<span class="lineno">  173 </span>  around.
+<span class="lineno">  174 </span>  (Similarly, the reason `progressPhase` and `progressAmount` are
+<span class="lineno">  175 </span>  separate calls is to avoid making client code pass the phase names
+<span class="lineno">  176 </span>  around.)
+<span class="lineno">  177 </span>
+<span class="lineno">  178 </span>To be explicitly clear: SAWCore-level code should be able to use these
+<span class="lineno">  179 </span>functions, or at least the ones intended for external use, regardless
+<span class="lineno">  180 </span>of which mode is in play.
+<span class="lineno">  181 </span>Higher-level code should be sure to set the desired mode when creating
+<span class="lineno">  182 </span>a `SharedContext`, and if using collecting mode, attend to retrieving
+<span class="lineno">  183 </span>and dispatching the collected messages at reasonable points.
+<span class="lineno">  184 </span>In general, the SAWScript interpreter will be using printing mode and
+<span class="lineno">  185 </span>the remote API client will be using collecting mode, but that may
+<span class="lineno">  186 </span>prove to not be universally true, plus there are other cases.
+<span class="lineno">  187 </span>
+<span class="lineno">  188 </span>-}
+<span class="lineno">  189 </span>
+<span class="lineno">  190 </span>module SAWCore.Console (
+<span class="lineno">  191 </span>    -- * Mode operations
+<span class="lineno">  192 </span>    ConsolePositionHook(..),
+<span class="lineno">  193 </span>    ConsoleTraceRequest(..),
+<span class="lineno">  194 </span>    scPrintMessages,
+<span class="lineno">  195 </span>    scCollectMessages,
+<span class="lineno">  196 </span>    scGetCollectedMessages,
+<span class="lineno">  197 </span>    scGetConsoleTraceFlag,
+<span class="lineno">  198 </span>
+<span class="lineno">  199 </span>    -- * Progress reporting
+<span class="lineno">  200 </span>    progressStart,
+<span class="lineno">  201 </span>    progressPhase,
+<span class="lineno">  202 </span>    progressAmount,
+<span class="lineno">  203 </span>    progressInterim,
+<span class="lineno">  204 </span>    progressInterim',
+<span class="lineno">  205 </span>    progressSuspend,
+<span class="lineno">  206 </span>    progressResume,
+<span class="lineno">  207 </span>    progressEnd,
+<span class="lineno">  208 </span>
+<span class="lineno">  209 </span>    -- * Error functions that throw immediately
+<span class="lineno">  210 </span>    errN,
+<span class="lineno">  211 </span>    errP,
+<span class="lineno">  212 </span>    -- * Deferred error functions that don't throw until `checkFail`
+<span class="lineno">  213 </span>    errDN,
+<span class="lineno">  214 </span>    errDP,
+<span class="lineno">  215 </span>    -- * Warnings
+<span class="lineno">  216 </span>    warnN,
+<span class="lineno">  217 </span>    warnP,
+<span class="lineno">  218 </span>    -- * Notices
+<span class="lineno">  219 </span>    noteN,
+<span class="lineno">  220 </span>    noteP,
+<span class="lineno">  221 </span>    -- * Comments (second and subsequent lines of messages)
+<span class="lineno">  222 </span>    commentN,
+<span class="lineno">  223 </span>    commentP,
+<span class="lineno">  224 </span>    -- * Variants that take preprocessor docs instead of `Text`
+<span class="lineno">  225 </span>    errN',
+<span class="lineno">  226 </span>    errP',
+<span class="lineno">  227 </span>    errDN',
+<span class="lineno">  228 </span>    errDP',
+<span class="lineno">  229 </span>    warnN',
+<span class="lineno">  230 </span>    warnP',
+<span class="lineno">  231 </span>    noteN',
+<span class="lineno">  232 </span>    noteP',
+<span class="lineno">  233 </span>    commentN',
+<span class="lineno">  234 </span>    commentP',
+<span class="lineno">  235 </span>
+<span class="lineno">  236 </span>    -- * Complain about an unimplemented code path
+<span class="lineno">  237 </span>    unimplemented,
+<span class="lineno">  238 </span>
+<span class="lineno">  239 </span>    -- * Check for a deferred error
+<span class="lineno">  240 </span>    checkFail,
+<span class="lineno">  241 </span>
+<span class="lineno">  242 </span>    -- * Semi-internal functions for use by higher-level console modules
+<span class="lineno">  243 </span>    consoleInternalErrX,
+<span class="lineno">  244 </span>    consoleInternalErrDX,
+<span class="lineno">  245 </span>    consoleInternalWarnX,
+<span class="lineno">  246 </span>    consoleInternalNoteX,
+<span class="lineno">  247 </span>    consoleInternalCommentX,
+<span class="lineno">  248 </span>    consoleInternalErrX',
+<span class="lineno">  249 </span>    consoleInternalErrDX',
+<span class="lineno">  250 </span>    consoleInternalWarnX',
+<span class="lineno">  251 </span>    consoleInternalNoteX',
+<span class="lineno">  252 </span>    consoleInternalCommentX',
+<span class="lineno">  253 </span>    consoleInternalRequestTrace,
+<span class="lineno">  254 </span>    consoleInternalHardFail
+<span class="lineno">  255 </span>  )
+<span class="lineno">  256 </span>  where
+<span class="lineno">  257 </span>
+<span class="lineno">  258 </span>import Prelude hiding (fail)
+<span class="lineno">  259 </span>
+<span class="lineno">  260 </span>import Control.Monad (when)
+<span class="lineno">  261 </span>import Control.Exception (throwIO)
+<span class="lineno">  262 </span>import qualified Data.Text as Text
+<span class="lineno">  263 </span>import Data.Text (Text)
+<span class="lineno">  264 </span>import qualified Data.Text.IO as TextIO
+<span class="lineno">  265 </span>import qualified Data.IORef as IORef
+<span class="lineno">  266 </span>import Data.IORef (IORef)
+<span class="lineno">  267 </span>import qualified Data.Time.Clock as Clock
+<span class="lineno">  268 </span>import qualified System.IO as IO
+<span class="lineno">  269 </span>
+<span class="lineno">  270 </span>import SAWSupport.PanicSupport (HasCallStack)
+<span class="lineno">  271 </span>import SAWSupport.Position
+<span class="lineno">  272 </span>import qualified SAWSupport.Pretty as PPS
+<span class="lineno">  273 </span>import qualified SAWSupport.ConsoleSupport as Supp
+<span class="lineno">  274 </span>
+<span class="lineno">  275 </span>import SAWCore.Panic
+<span class="lineno">  276 </span>import SAWCore.SharedTerm (SharedContext, IsMetadata(..), scGetData, scGetPPOpts)
+<span class="lineno">  277 </span>
+<span class="lineno">  278 </span>
+<span class="lineno">  279 </span>------------------------------------------------------------
+<span class="lineno">  280 </span>-- Timing support
+<span class="lineno">  281 </span>
+<span class="lineno">  282 </span>-- | Type for a timestamp
+<span class="lineno">  283 </span>type Time = Clock.UTCTime
+<span class="lineno">  284 </span>
+<span class="lineno">  285 </span>-- | Subtract two timestamps and return in seconds.
+<span class="lineno">  286 </span>difftime :: Time -&gt; Time -&gt; Int
+<span class="lineno">  287 </span><span class="decl"><span class="nottickedoff">difftime a b = truncate $ Clock.nominalDiffTimeToSeconds $ Clock.diffUTCTime a b</span></span>
+<span class="lineno">  288 </span>
+<span class="lineno">  289 </span>
+<span class="lineno">  290 </span>------------------------------------------------------------
+<span class="lineno">  291 </span>-- Types
+<span class="lineno">  292 </span>
+<span class="lineno">  293 </span>-- | Type for noting that the current execution position still needs
+<span class="lineno">  294 </span>--   to be added to a message.
+<span class="lineno">  295 </span>--
+<span class="lineno">  296 </span>--   A message can be issued with any of the following:
+<span class="lineno">  297 </span>--
+<span class="lineno">  298 </span>--   * No position; we store `MsgIsReady`.
+<span class="lineno">  299 </span>--
+<span class="lineno">  300 </span>--   * Some specific position in some position type. We print the
+<span class="lineno">  301 </span>--     position type to text and prepend it to the message text, then
+<span class="lineno">  302 </span>--     store `MsgIsReady`.
+<span class="lineno">  303 </span>--
+<span class="lineno">  304 </span>--   * In collecting mode only, a placeholder for the current
+<span class="lineno">  305 </span>--     execution position; we store `MsgNeedsPos`. The real execution
+<span class="lineno">  306 </span>--     position is inserted by client code after the accumulated
+<span class="lineno">  307 </span>--     messages are retrieved with `getCollectedMessages`. The
+<span class="lineno">  308 </span>--     eventual goal is for the remote API to return `MsgNeedsPos`
+<span class="lineno">  309 </span>--     back to the remote client in some form so it can print /its/
+<span class="lineno">  310 </span>--     execution position.
+<span class="lineno">  311 </span>--
+<span class="lineno">  312 </span>--   There's an implicit assumption that any `checkFail` will happen
+<span class="lineno">  313 </span>--   before anything about the current execution position materially
+<span class="lineno">  314 </span>--   changes; that is, `checkFail` will happen by the end of the
+<span class="lineno">  315 </span>--   current operation and not in some later one. Therefore, we can
+<span class="lineno">  316 </span>--   apply the (same) current execution position to all deferred
+<span class="lineno">  317 </span>--   messages after failing rather than when the errors involved are
+<span class="lineno">  318 </span>--   posted.
+<span class="lineno">  319 </span>--
+<span class="lineno">  320 </span>data ConsolePositionHook = MsgIsReady | MsgNeedsPos
+<span class="lineno">  321 </span>
+<span class="lineno">  322 </span>-- | Type for a (queued) message.
+<span class="lineno">  323 </span>--
+<span class="lineno">  324 </span>--   We insert &quot;Error:&quot; (or &quot;Warning:&quot;, etc.) into the text before
+<span class="lineno">  325 </span>--   queueing the message, and also insert the position if we have it,
+<span class="lineno">  326 </span>--   and failures are tracked with the failure flag, so we don't need
+<span class="lineno">  327 </span>--   metadata beyond the `ConsolePositionHook`.
+<span class="lineno">  328 </span>--
+<span class="lineno">  329 </span>type Message = (ConsolePositionHook, Text)
+<span class="lineno">  330 </span>
+<span class="lineno">  331 </span>-- | Type for the main part of the console state.
+<span class="lineno">  332 </span>--
+<span class="lineno">  333 </span>--   The console can be in one of two major states:
+<span class="lineno">  334 </span>--      - Running on a terminal and printing on the fly
+<span class="lineno">  335 </span>--      - Running without a terminal and collecting messages to be
+<span class="lineno">  336 </span>--        sent back on completion.
+<span class="lineno">  337 </span>--
+<span class="lineno">  338 </span>--   The first is used when executing under SAWScript; the second
+<span class="lineno">  339 </span>--   while executing under the remote API. In order to make sure no
+<span class="lineno">  340 </span>--   messages accidentally get sent to the terminal, we start up in
+<span class="lineno">  341 </span>--   collection mode. If switched into terminal mode, we empty out
+<span class="lineno">  342 </span>--   all messages already accumulated.
+<span class="lineno">  343 </span>--
+<span class="lineno">  344 </span>--   Errors, warnings, notes, and comments are printed or queued.
+<span class="lineno">  345 </span>--
+<span class="lineno">  346 </span>--   In collect mode, progress messages are ignored. At some future
+<span class="lineno">  347 </span>--   point we might add some kind of callback to allow posting them
+<span class="lineno">  348 </span>--   back asynchronously from the remote API server.
+<span class="lineno">  349 </span>--
+<span class="lineno">  350 </span>data MajorMode = Collect [Message] | Print
+<span class="lineno">  351 </span>
+<span class="lineno">  352 </span>-- | Type for the failure flag. This is just a boolean, but giving it
+<span class="lineno">  353 </span>--   its own constructors makes the logic easier to follow.
+<span class="lineno">  354 </span>data FailureState = NotFailedYet | Failed
+<span class="lineno">  355 </span>  deriving <span class="decl"><span class="istickedoff"><span class="decl"><span class="nottickedoff">Eq</span></span></span></span>
+<span class="lineno">  356 </span>
+<span class="lineno">  357 </span>-- | Type for a stack trace request. This is also just a boolean, but
+<span class="lineno">  358 </span>--   giving its own constructors makes the logic easier to follow.
+<span class="lineno">  359 </span>--
+<span class="lineno">  360 </span>--   The eventual goal is for the remote API to return the stack trace
+<span class="lineno">  361 </span>--   request back to the client in some form so it can print /its/
+<span class="lineno">  362 </span>--   stack trace.
+<span class="lineno">  363 </span>--
+<span class="lineno">  364 </span>--   There's an implicit assumption that any `checkFail`, or at least
+<span class="lineno">  365 </span>--   any where `ExecutionPosition` is involved, will happen before
+<span class="lineno">  366 </span>--   anything about the generated stack trace materially changes; that
+<span class="lineno">  367 </span>--   is, `checkFail` will happen by the end of the current operation
+<span class="lineno">  368 </span>--   and not in some later one. Therefore, we generate one trace for
+<span class="lineno">  369 </span>--   all errors, and generate it at `checkFail` time rather than when
+<span class="lineno">  370 </span>--   the error involved is posted.
+<span class="lineno">  371 </span>--
+<span class="lineno">  372 </span>--   Note that we only issue traces for errors, not warnings or notices.
+<span class="lineno">  373 </span>--
+<span class="lineno">  374 </span>data ConsoleTraceRequest = NoTrace | WantTrace
+<span class="lineno">  375 </span>  deriving <span class="decl"><span class="istickedoff"><span class="decl"><span class="nottickedoff">Eq</span></span></span></span>
+<span class="lineno">  376 </span>
+<span class="lineno">  377 </span>-- | Type to refer to the terminal. `Nothing` means to use stdout.
+<span class="lineno">  378 </span>type TerminalHandle = Maybe IO.Handle
+<span class="lineno">  379 </span>
+<span class="lineno">  380 </span>-- | Type that keeps track of the progress system's printing state.
+<span class="lineno">  381 </span>data ProgressState
+<span class="lineno">  382 </span>    = NothingYet Time
+<span class="lineno">  383 </span>    | HaveHandle Time TerminalHandle
+<span class="lineno">  384 </span>    | Printing Time Int TerminalHandle
+<span class="lineno">  385 </span>
+<span class="lineno">  386 </span>-- | Type that keeps track of progress data.
+<span class="lineno">  387 </span>--
+<span class="lineno">  388 </span>--   The fields are:
+<span class="lineno">  389 </span>--
+<span class="lineno">  390 </span>--   * subsystem
+<span class="lineno">  391 </span>--   * current phase
+<span class="lineno">  392 </span>--   * current item
+<span class="lineno">  393 </span>--   * number of items if known
+<span class="lineno">  394 </span>--
+<span class="lineno">  395 </span>type ProgressInfo = (Text, Text, Maybe (Int, Maybe Int))
+<span class="lineno">  396 </span>
+<span class="lineno">  397 </span>-- | Type for the full progress system state.
+<span class="lineno">  398 </span>data Progress
+<span class="lineno">  399 </span>    = NotRunning
+<span class="lineno">  400 </span>    | Suspended ProgressState ProgressInfo
+<span class="lineno">  401 </span>    | IsRunning ProgressState ProgressInfo
+<span class="lineno">  402 </span>
+<span class="lineno">  403 </span>-- | The state for the console, kept in the `SharedContext` using
+<span class="lineno">  404 </span>--   the `SharedContext`'s `TypedMap`.
+<span class="lineno">  405 </span>--
+<span class="lineno">  406 </span>--   The failure state is tracked in both modes. The delayed errors
+<span class="lineno">  407 </span>--   (`errDP` etc) do not throw until a call to `checkFail`; at that
+<span class="lineno">  408 </span>--   point, if a failure has been recorded, we clear the failure flag
+<span class="lineno">  409 </span>--   and throw `Failure`, and otherwise do nothing. (We clear the
+<span class="lineno">  410 </span>--   failure flag on the assumption that errors are not permanently
+<span class="lineno">  411 </span>--   fatal and may only abort the current operation; e.g. the
+<span class="lineno">  412 </span>--   SAWScript REPL catches `Failure` and continues. Only panics
+<span class="lineno">  413 </span>--   exit. So further operations should start clean.)
+<span class="lineno">  414 </span>--
+<span class="lineno">  415 </span>--   Non-delayed errors throw `Failure` directly after printing or
+<span class="lineno">  416 </span>--   queueing the message.
+<span class="lineno">  417 </span>--
+<span class="lineno">  418 </span>--   Call values of this type @state@ and the elements @state*@
+<span class="lineno">  419 </span>--   because the more natural @cs@ should not be used at the same
+<span class="lineno">  420 </span>--   time as the `SharedContext` @sc@.
+<span class="lineno">  421 </span>--
+<span class="lineno">  422 </span>data ConsoleState = ConsoleState {
+<span class="lineno">  423 </span>    <span class="istickedoff"><span class="decl"><span class="istickedoff">stateMode</span></span></span> :: IORef MajorMode,
+<span class="lineno">  424 </span>    <span class="istickedoff"><span class="decl"><span class="istickedoff">stateFailure</span></span></span> :: IORef FailureState,
+<span class="lineno">  425 </span>    <span class="istickedoff"><span class="decl"><span class="istickedoff">stateTrace</span></span></span> :: IORef ConsoleTraceRequest,
+<span class="lineno">  426 </span>    <span class="istickedoff"><span class="decl"><span class="istickedoff">stateProgress</span></span></span> :: IORef Progress
+<span class="lineno">  427 </span>}
+<span class="lineno">  428 </span>
+<span class="lineno">  429 </span>
+<span class="lineno">  430 </span>------------------------------------------------------------
+<span class="lineno">  431 </span>-- Top-level state storage
+<span class="lineno">  432 </span>
+<span class="lineno">  433 </span>instance <span class="decl"><span class="istickedoff">IsMetadata ConsoleState</span></span> where
+<span class="lineno">  434 </span>    <span class="decl"><span class="istickedoff">initMetadata = do</span>
+<span class="lineno">  435 </span><span class="spaces">        </span><span class="istickedoff">mode &lt;- IORef.newIORef (Collect [])</span>
+<span class="lineno">  436 </span><span class="spaces">        </span><span class="istickedoff">failure &lt;- IORef.newIORef NotFailedYet</span>
+<span class="lineno">  437 </span><span class="spaces">        </span><span class="istickedoff">trace &lt;- IORef.newIORef NoTrace</span>
+<span class="lineno">  438 </span><span class="spaces">        </span><span class="istickedoff">progress &lt;- IORef.newIORef NotRunning</span>
+<span class="lineno">  439 </span><span class="spaces">        </span><span class="istickedoff">pure $ ConsoleState {</span>
+<span class="lineno">  440 </span><span class="spaces">            </span><span class="istickedoff">stateMode = mode,</span>
+<span class="lineno">  441 </span><span class="spaces">            </span><span class="istickedoff">stateFailure = failure,</span>
+<span class="lineno">  442 </span><span class="spaces">            </span><span class="istickedoff">stateTrace = trace,</span>
+<span class="lineno">  443 </span><span class="spaces">            </span><span class="istickedoff">stateProgress = progress</span>
+<span class="lineno">  444 </span><span class="spaces">        </span><span class="istickedoff">}</span></span>
+<span class="lineno">  445 </span>
+<span class="lineno">  446 </span>getState :: SharedContext -&gt; IO ConsoleState
+<span class="lineno">  447 </span><span class="decl"><span class="istickedoff">getState sc = scGetData sc</span></span>
+<span class="lineno">  448 </span>
+<span class="lineno">  449 </span>
+<span class="lineno">  450 </span>------------------------------------------------------------
+<span class="lineno">  451 </span>-- Printing
+<span class="lineno">  452 </span>
+<span class="lineno">  453 </span>-- | Internal function to open the file we're going to print progress
+<span class="lineno">  454 </span>--   messages to. If stdout is a tty, we'll use that, and return
+<span class="lineno">  455 </span>--   `Nothing`. Otherwise we open @/dev/tty@, so we still (a) print
+<span class="lineno">  456 </span>--   where the user can see it (this includes test runs) and (b) don't
+<span class="lineno">  457 </span>--   embed the progress messages, which are timing dependent, in the
+<span class="lineno">  458 </span>--   output where tests can choke on it.
+<span class="lineno">  459 </span>--
+<span class="lineno">  460 </span>openTerminal :: IO TerminalHandle
+<span class="lineno">  461 </span><span class="decl"><span class="nottickedoff">openTerminal = do</span>
+<span class="lineno">  462 </span><span class="spaces"></span><span class="nottickedoff">#if defined(mingw32_HOST_OS) || defined(__MINGW32__)</span>
+<span class="lineno">  463 </span><span class="spaces">    </span><span class="nottickedoff">let device = &quot;CON:&quot;</span>
+<span class="lineno">  464 </span><span class="spaces"></span><span class="nottickedoff">#else</span>
+<span class="lineno">  465 </span><span class="spaces">    </span><span class="nottickedoff">let device = &quot;/dev/tty&quot;</span>
+<span class="lineno">  466 </span><span class="spaces"></span><span class="nottickedoff">#endif</span>
+<span class="lineno">  467 </span><span class="spaces">    </span><span class="nottickedoff">-- If standard output is not a terminal, write to the terminal</span>
+<span class="lineno">  468 </span><span class="spaces">    </span><span class="nottickedoff">tty &lt;- IO.hIsTerminalDevice IO.stdout</span>
+<span class="lineno">  469 </span><span class="spaces">    </span><span class="nottickedoff">if tty then</span>
+<span class="lineno">  470 </span><span class="spaces">        </span><span class="nottickedoff">-- use stdout</span>
+<span class="lineno">  471 </span><span class="spaces">        </span><span class="nottickedoff">pure Nothing</span>
+<span class="lineno">  472 </span><span class="spaces">    </span><span class="nottickedoff">else do</span>
+<span class="lineno">  473 </span><span class="spaces">        </span><span class="nottickedoff">h &lt;- IO.openFile device IO.WriteMode</span>
+<span class="lineno">  474 </span><span class="spaces">        </span><span class="nottickedoff">pure $ Just h</span></span>
+<span class="lineno">  475 </span>
+<span class="lineno">  476 </span>-- | Internal function to print to a handle returned by
+<span class="lineno">  477 </span>--   `openTerminal`.
+<span class="lineno">  478 </span>thPutStr :: TerminalHandle -&gt; Text -&gt; IO ()
+<span class="lineno">  479 </span><span class="decl"><span class="nottickedoff">thPutStr th msg = case th of</span>
+<span class="lineno">  480 </span><span class="spaces">    </span><span class="nottickedoff">Nothing -&gt; TextIO.putStr msg</span>
+<span class="lineno">  481 </span><span class="spaces">    </span><span class="nottickedoff">Just h -&gt; TextIO.hPutStr h msg</span></span>
+<span class="lineno">  482 </span>
+<span class="lineno">  483 </span>-- | Internal function to print to a handle returned by
+<span class="lineno">  484 </span>--   `openTerminal`.
+<span class="lineno">  485 </span>thPutStrLn :: TerminalHandle -&gt; Text -&gt; IO ()
+<span class="lineno">  486 </span><span class="decl"><span class="nottickedoff">thPutStrLn th msg = case th of</span>
+<span class="lineno">  487 </span><span class="spaces">    </span><span class="nottickedoff">Nothing -&gt; TextIO.putStrLn msg</span>
+<span class="lineno">  488 </span><span class="spaces">    </span><span class="nottickedoff">Just h -&gt; TextIO.hPutStrLn h msg</span></span>
+<span class="lineno">  489 </span>
+<span class="lineno">  490 </span>-- | Print or collect an ordinary (non-progress) message. (Internal)
+<span class="lineno">  491 </span>say :: SharedContext -&gt; ConsolePositionHook -&gt; Text -&gt; IO ()
+<span class="lineno">  492 </span><span class="decl"><span class="istickedoff">say sc pos' msg = do</span>
+<span class="lineno">  493 </span><span class="spaces">    </span><span class="istickedoff">state &lt;- getState sc</span>
+<span class="lineno">  494 </span><span class="spaces">    </span><span class="istickedoff">let modeRef = stateMode state</span>
+<span class="lineno">  495 </span><span class="spaces">    </span><span class="istickedoff">mode &lt;- IORef.readIORef modeRef</span>
+<span class="lineno">  496 </span><span class="spaces">    </span><span class="istickedoff">case mode of</span>
+<span class="lineno">  497 </span><span class="spaces">        </span><span class="istickedoff">Collect msgs -&gt; <span class="nottickedoff">do</span></span>
+<span class="lineno">  498 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">let msgs' = (pos', msg) : msgs</span></span>
+<span class="lineno">  499 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">IORef.writeIORef modeRef $ Collect msgs'</span></span>
+<span class="lineno">  500 </span><span class="spaces">        </span><span class="istickedoff">Print -&gt; do</span>
+<span class="lineno">  501 </span><span class="spaces">            </span><span class="istickedoff">msg' &lt;- case pos' of</span>
+<span class="lineno">  502 </span><span class="spaces">                </span><span class="istickedoff">MsgIsReady -&gt;</span>
+<span class="lineno">  503 </span><span class="spaces">                    </span><span class="istickedoff">pure msg</span>
+<span class="lineno">  504 </span><span class="spaces">                </span><span class="istickedoff">MsgNeedsPos -&gt;</span>
+<span class="lineno">  505 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">panic &quot;say&quot; [</span></span>
+<span class="lineno">  506 </span><span class="spaces">                        </span><span class="istickedoff"><span class="nottickedoff">&quot;Use of console*X while in printing mode&quot;,</span></span>
+<span class="lineno">  507 </span><span class="spaces">                        </span><span class="istickedoff"><span class="nottickedoff">&quot;Original message:&quot;,</span></span>
+<span class="lineno">  508 </span><span class="spaces">                        </span><span class="istickedoff"><span class="nottickedoff">msg</span></span>
+<span class="lineno">  509 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">]</span></span>
+<span class="lineno">  510 </span><span class="spaces">            </span><span class="istickedoff">withoutProgress sc $ TextIO.putStrLn msg'</span></span>
+<span class="lineno">  511 </span>
+<span class="lineno">  512 </span>
+<span class="lineno">  513 </span>------------------------------------------------------------
+<span class="lineno">  514 </span>-- Mode control and client-facing mode ops
+<span class="lineno">  515 </span>
+<span class="lineno">  516 </span>-- | Switch to printing (terminal) mode.
+<span class="lineno">  517 </span>scPrintMessages :: SharedContext -&gt; IO ()
+<span class="lineno">  518 </span><span class="decl"><span class="istickedoff">scPrintMessages sc = do</span>
+<span class="lineno">  519 </span><span class="spaces">    </span><span class="istickedoff">state &lt;- getState sc</span>
+<span class="lineno">  520 </span><span class="spaces">    </span><span class="istickedoff">let modeRef = stateMode state</span>
+<span class="lineno">  521 </span><span class="spaces">    </span><span class="istickedoff">mode &lt;- IORef.readIORef modeRef</span>
+<span class="lineno">  522 </span><span class="spaces">    </span><span class="istickedoff">case mode of</span>
+<span class="lineno">  523 </span><span class="spaces">        </span><span class="istickedoff">Collect msgs -&gt; do</span>
+<span class="lineno">  524 </span><span class="spaces">            </span><span class="istickedoff">-- First change the mode.</span>
+<span class="lineno">  525 </span><span class="spaces">            </span><span class="istickedoff">IORef.writeIORef modeRef Print</span>
+<span class="lineno">  526 </span><span class="spaces">            </span><span class="istickedoff">-- Now empty out any already-queued messages.</span>
+<span class="lineno">  527 </span><span class="spaces">            </span><span class="istickedoff">let <span class="nottickedoff">once (pos', msg) = say sc pos' msg</span></span>
+<span class="lineno">  528 </span><span class="spaces">            </span><span class="istickedoff">mapM_ <span class="nottickedoff">once</span> $ reverse msgs</span>
+<span class="lineno">  529 </span><span class="spaces">        </span><span class="istickedoff">Print{} -&gt;</span>
+<span class="lineno">  530 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">pure ()</span></span></span>
+<span class="lineno">  531 </span>
+<span class="lineno">  532 </span>-- | Switch to message collection mode.
+<span class="lineno">  533 </span>scCollectMessages :: SharedContext -&gt; IO ()
+<span class="lineno">  534 </span><span class="decl"><span class="nottickedoff">scCollectMessages sc = do</span>
+<span class="lineno">  535 </span><span class="spaces">    </span><span class="nottickedoff">state &lt;- getState sc</span>
+<span class="lineno">  536 </span><span class="spaces">    </span><span class="nottickedoff">let modeRef = stateMode state</span>
+<span class="lineno">  537 </span><span class="spaces">    </span><span class="nottickedoff">mode &lt;- IORef.readIORef modeRef</span>
+<span class="lineno">  538 </span><span class="spaces">    </span><span class="nottickedoff">case mode of</span>
+<span class="lineno">  539 </span><span class="spaces">        </span><span class="nottickedoff">Collect _msgs -&gt;</span>
+<span class="lineno">  540 </span><span class="spaces">            </span><span class="nottickedoff">-- Keep any already-queued messages</span>
+<span class="lineno">  541 </span><span class="spaces">            </span><span class="nottickedoff">pure ()</span>
+<span class="lineno">  542 </span><span class="spaces">        </span><span class="nottickedoff">Print{} -&gt; do</span>
+<span class="lineno">  543 </span><span class="spaces">            </span><span class="nottickedoff">let mode' = Collect []</span>
+<span class="lineno">  544 </span><span class="spaces">            </span><span class="nottickedoff">IORef.writeIORef modeRef mode'</span></span>
+<span class="lineno">  545 </span>
+<span class="lineno">  546 </span>-- | Extract collected messages.
+<span class="lineno">  547 </span>--
+<span class="lineno">  548 </span>--   Note: we queue messages by consing a list so the newest message
+<span class="lineno">  549 </span>--   is at the top. Reverse the list before returning it so the oldest
+<span class="lineno">  550 </span>--   message comes first, as that's how users will expect the messages
+<span class="lineno">  551 </span>--   to be delivered.
+<span class="lineno">  552 </span>scGetCollectedMessages :: SharedContext -&gt; IO [Message]
+<span class="lineno">  553 </span><span class="decl"><span class="nottickedoff">scGetCollectedMessages sc = do</span>
+<span class="lineno">  554 </span><span class="spaces">    </span><span class="nottickedoff">state &lt;- getState sc</span>
+<span class="lineno">  555 </span><span class="spaces">    </span><span class="nottickedoff">let modeRef = stateMode state</span>
+<span class="lineno">  556 </span><span class="spaces">    </span><span class="nottickedoff">mode &lt;- IORef.readIORef modeRef</span>
+<span class="lineno">  557 </span><span class="spaces">    </span><span class="nottickedoff">case mode of</span>
+<span class="lineno">  558 </span><span class="spaces">        </span><span class="nottickedoff">Collect msgs -&gt; do</span>
+<span class="lineno">  559 </span><span class="spaces">            </span><span class="nottickedoff">-- Take the messages out</span>
+<span class="lineno">  560 </span><span class="spaces">            </span><span class="nottickedoff">let mode' = Collect []</span>
+<span class="lineno">  561 </span><span class="spaces">            </span><span class="nottickedoff">IORef.writeIORef modeRef mode'</span>
+<span class="lineno">  562 </span><span class="spaces">            </span><span class="nottickedoff">-- Return the messages</span>
+<span class="lineno">  563 </span><span class="spaces">            </span><span class="nottickedoff">pure $ reverse msgs</span>
+<span class="lineno">  564 </span><span class="spaces">        </span><span class="nottickedoff">Print{} -&gt;</span>
+<span class="lineno">  565 </span><span class="spaces">            </span><span class="nottickedoff">pure []</span></span>
+<span class="lineno">  566 </span>
+<span class="lineno">  567 </span>-- | Extract the trace flag.
+<span class="lineno">  568 </span>scGetConsoleTraceFlag :: SharedContext -&gt; IO ConsoleTraceRequest
+<span class="lineno">  569 </span><span class="decl"><span class="nottickedoff">scGetConsoleTraceFlag sc = do</span>
+<span class="lineno">  570 </span><span class="spaces">    </span><span class="nottickedoff">state &lt;- getState sc</span>
+<span class="lineno">  571 </span><span class="spaces">    </span><span class="nottickedoff">let traceRef = stateTrace state</span>
+<span class="lineno">  572 </span><span class="spaces">    </span><span class="nottickedoff">IORef.readIORef traceRef</span></span>
+<span class="lineno">  573 </span>
+<span class="lineno">  574 </span>
+<span class="lineno">  575 </span>------------------------------------------------------------
+<span class="lineno">  576 </span>-- Progress messages
+<span class="lineno">  577 </span>
+<span class="lineno">  578 </span>-- | Start the progress printing system. The argument is the print
+<span class="lineno">  579 </span>--   prefix for the progress messages, which should probably be the
+<span class="lineno">  580 </span>--   operation in progress, e.g. &quot;llvm_verify&quot;.
+<span class="lineno">  581 </span>--
+<span class="lineno">  582 </span>--   The progress system remembers this so callers don't have to; it's
+<span class="lineno">  583 </span>--   common for there to be multiple entry points into the same
+<span class="lineno">  584 </span>--   internals.
+<span class="lineno">  585 </span>--
+<span class="lineno">  586 </span>progressStart :: SharedContext -&gt; Text -&gt; IO ()
+<span class="lineno">  587 </span><span class="decl"><span class="nottickedoff">progressStart sc op = do</span>
+<span class="lineno">  588 </span><span class="spaces">    </span><span class="nottickedoff">state &lt;- getState sc</span>
+<span class="lineno">  589 </span><span class="spaces"></span><span class="nottickedoff"></span>
+<span class="lineno">  590 </span><span class="spaces">    </span><span class="nottickedoff">let modeRef = stateMode state</span>
+<span class="lineno">  591 </span><span class="spaces">    </span><span class="nottickedoff">mode &lt;- IORef.readIORef modeRef</span>
+<span class="lineno">  592 </span><span class="spaces">    </span><span class="nottickedoff">let isTerminalMode = case mode of</span>
+<span class="lineno">  593 </span><span class="spaces">          </span><span class="nottickedoff">Collect{} -&gt; False</span>
+<span class="lineno">  594 </span><span class="spaces">          </span><span class="nottickedoff">Print{} -&gt; True</span>
+<span class="lineno">  595 </span><span class="spaces"></span><span class="nottickedoff"></span>
+<span class="lineno">  596 </span><span class="spaces">    </span><span class="nottickedoff">let progressRef = stateProgress state</span>
+<span class="lineno">  597 </span><span class="spaces">    </span><span class="nottickedoff">progress &lt;- IORef.readIORef progressRef</span>
+<span class="lineno">  598 </span><span class="spaces">    </span><span class="nottickedoff">case progress of</span>
+<span class="lineno">  599 </span><span class="spaces">        </span><span class="nottickedoff">NotRunning</span>
+<span class="lineno">  600 </span><span class="spaces">          </span><span class="nottickedoff">| isTerminalMode -&gt; do</span>
+<span class="lineno">  601 </span><span class="spaces">                </span><span class="nottickedoff">now &lt;- Clock.getCurrentTime</span>
+<span class="lineno">  602 </span><span class="spaces">                </span><span class="nottickedoff">let printstate = NothingYet now</span>
+<span class="lineno">  603 </span><span class="spaces">                </span><span class="nottickedoff">let info = (op, &quot;Working&quot;, Nothing)</span>
+<span class="lineno">  604 </span><span class="spaces">                </span><span class="nottickedoff">IORef.writeIORef progressRef $ IsRunning printstate info</span>
+<span class="lineno">  605 </span><span class="spaces">          </span><span class="nottickedoff">| otherwise -&gt;</span>
+<span class="lineno">  606 </span><span class="spaces">                </span><span class="nottickedoff">pure ()</span>
+<span class="lineno">  607 </span><span class="spaces">        </span><span class="nottickedoff">Suspended{} -&gt;</span>
+<span class="lineno">  608 </span><span class="spaces">            </span><span class="nottickedoff">panic &quot;progressStart&quot; [&quot;Already running (but suspended)!&quot;]</span>
+<span class="lineno">  609 </span><span class="spaces">        </span><span class="nottickedoff">IsRunning{} -&gt;</span>
+<span class="lineno">  610 </span><span class="spaces">            </span><span class="nottickedoff">panic &quot;progressStart&quot; [&quot;Already running!&quot;]</span></span>
+<span class="lineno">  611 </span>
+<span class="lineno">  612 </span>-- | Generate a progress print. Internal.
+<span class="lineno">  613 </span>--
+<span class="lineno">  614 </span>--   The form is &lt;op&gt;: &lt;phase&gt;: &lt;amount&gt;, e.g.
+<span class="lineno">  615 </span>--      llvm_verify: Reticulating splines (23 of 955)
+<span class="lineno">  616 </span>--
+<span class="lineno">  617 </span>--   Print with a \r so as to only generate one line on the terminal
+<span class="lineno">  618 </span>--   for all the updates. Also, append enough spaces to erase the
+<span class="lineno">  619 </span>--   prior print if it's longer. XXX: this does not handle double-wide
+<span class="lineno">  620 </span>--   (or combining) unicode code points, just counts the number of
+<span class="lineno">  621 </span>--   characters.
+<span class="lineno">  622 </span>--
+<span class="lineno">  623 </span>progressPrint :: Time -&gt; Int -&gt; TerminalHandle -&gt; ProgressInfo -&gt; IO ProgressState
+<span class="lineno">  624 </span><span class="decl"><span class="nottickedoff">progressPrint now screenpos th (op, phase, amt) = do</span>
+<span class="lineno">  625 </span><span class="spaces">    </span><span class="nottickedoff">let msg = op &lt;&gt; &quot;: &quot; &lt;&gt; phase &lt;&gt; &quot; &quot; &lt;&gt; case amt of</span>
+<span class="lineno">  626 </span><span class="spaces">          </span><span class="nottickedoff">Nothing -&gt; &quot;? of ?&quot;</span>
+<span class="lineno">  627 </span><span class="spaces">          </span><span class="nottickedoff">Just (n, Nothing) -&gt;</span>
+<span class="lineno">  628 </span><span class="spaces">              </span><span class="nottickedoff">let n' = Text.pack $ show n in</span>
+<span class="lineno">  629 </span><span class="spaces">              </span><span class="nottickedoff">n' &lt;&gt; &quot; of ??&quot;</span>
+<span class="lineno">  630 </span><span class="spaces">          </span><span class="nottickedoff">Just (n, Just m) -&gt;</span>
+<span class="lineno">  631 </span><span class="spaces">              </span><span class="nottickedoff">let n' = Text.pack $ show n in</span>
+<span class="lineno">  632 </span><span class="spaces">              </span><span class="nottickedoff">let m' = Text.pack $ show m in</span>
+<span class="lineno">  633 </span><span class="spaces">              </span><span class="nottickedoff">n' &lt;&gt; &quot; of &quot; &lt;&gt; m'</span>
+<span class="lineno">  634 </span><span class="spaces">    </span><span class="nottickedoff">let msglen = Text.length msg</span>
+<span class="lineno">  635 </span><span class="spaces">        </span><span class="nottickedoff">padding = if msglen &lt; screenpos then screenpos - msglen else 0</span>
+<span class="lineno">  636 </span><span class="spaces">        </span><span class="nottickedoff">padstr = Text.replicate padding &quot; &quot;</span>
+<span class="lineno">  637 </span><span class="spaces">        </span><span class="nottickedoff">msg' = msg &lt;&gt; padstr &lt;&gt; &quot;\r&quot;</span>
+<span class="lineno">  638 </span><span class="spaces">    </span><span class="nottickedoff">thPutStr th msg'</span>
+<span class="lineno">  639 </span><span class="spaces">    </span><span class="nottickedoff">pure $ Printing now msglen th</span></span>
+<span class="lineno">  640 </span>
+<span class="lineno">  641 </span>-- | Poke the progress system. Print if it's time to print; otherwise
+<span class="lineno">  642 </span>--   do nothing. Internal.
+<span class="lineno">  643 </span>progressUpdate :: ProgressState -&gt; ProgressInfo -&gt; IO ProgressState
+<span class="lineno">  644 </span><span class="decl"><span class="nottickedoff">progressUpdate printstate info = do</span>
+<span class="lineno">  645 </span><span class="spaces">    </span><span class="nottickedoff">now &lt;- Clock.getCurrentTime</span>
+<span class="lineno">  646 </span><span class="spaces">    </span><span class="nottickedoff">let perhapsStart startTime mbTh = do</span>
+<span class="lineno">  647 </span><span class="spaces">            </span><span class="nottickedoff">-- Don't print until ten seconds have elapsed.</span>
+<span class="lineno">  648 </span><span class="spaces">            </span><span class="nottickedoff">let sinceStart = difftime now startTime</span>
+<span class="lineno">  649 </span><span class="spaces">            </span><span class="nottickedoff">if sinceStart &gt;= 10 then do</span>
+<span class="lineno">  650 </span><span class="spaces">                </span><span class="nottickedoff">th &lt;- case mbTh of</span>
+<span class="lineno">  651 </span><span class="spaces">                    </span><span class="nottickedoff">Nothing -&gt; openTerminal</span>
+<span class="lineno">  652 </span><span class="spaces">                    </span><span class="nottickedoff">Just th -&gt; pure th</span>
+<span class="lineno">  653 </span><span class="spaces">                </span><span class="nottickedoff">progressPrint now 0 th info</span>
+<span class="lineno">  654 </span><span class="spaces">            </span><span class="nottickedoff">else</span>
+<span class="lineno">  655 </span><span class="spaces">                </span><span class="nottickedoff">pure printstate</span>
+<span class="lineno">  656 </span><span class="spaces"></span><span class="nottickedoff"></span>
+<span class="lineno">  657 </span><span class="spaces">    </span><span class="nottickedoff">case printstate of</span>
+<span class="lineno">  658 </span><span class="spaces">        </span><span class="nottickedoff">NothingYet startTime -&gt; perhapsStart startTime Nothing</span>
+<span class="lineno">  659 </span><span class="spaces">        </span><span class="nottickedoff">HaveHandle startTime th -&gt; perhapsStart startTime (Just th)</span>
+<span class="lineno">  660 </span><span class="spaces">        </span><span class="nottickedoff">Printing lastTime screenpos th -&gt; do</span>
+<span class="lineno">  661 </span><span class="spaces">            </span><span class="nottickedoff">-- Print once a second</span>
+<span class="lineno">  662 </span><span class="spaces">            </span><span class="nottickedoff">let sinceLast = difftime now lastTime</span>
+<span class="lineno">  663 </span><span class="spaces">            </span><span class="nottickedoff">if sinceLast &gt; 0 then</span>
+<span class="lineno">  664 </span><span class="spaces">                </span><span class="nottickedoff">progressPrint now screenpos th info</span>
+<span class="lineno">  665 </span><span class="spaces">            </span><span class="nottickedoff">else</span>
+<span class="lineno">  666 </span><span class="spaces">                </span><span class="nottickedoff">pure $ Printing lastTime screenpos th</span></span>
+<span class="lineno">  667 </span>
+<span class="lineno">  668 </span>-- | Set the phase of the current operation. The prints have the form
+<span class="lineno">  669 </span>--      &lt;operation&gt;: &lt;phase&gt; (n of m)
+<span class="lineno">  670 </span>--
+<span class="lineno">  671 </span>--   If you don't set a phase, the default/first phase is &quot;Working&quot;.
+<span class="lineno">  672 </span>--
+<span class="lineno">  673 </span>progressPhase :: SharedContext -&gt; Text -&gt; IO ()
+<span class="lineno">  674 </span><span class="decl"><span class="nottickedoff">progressPhase sc phase = do</span>
+<span class="lineno">  675 </span><span class="spaces">    </span><span class="nottickedoff">state &lt;- getState sc</span>
+<span class="lineno">  676 </span><span class="spaces">    </span><span class="nottickedoff">let progressRef = stateProgress state</span>
+<span class="lineno">  677 </span><span class="spaces">    </span><span class="nottickedoff">progress &lt;- IORef.readIORef progressRef</span>
+<span class="lineno">  678 </span><span class="spaces">    </span><span class="nottickedoff">case progress of</span>
+<span class="lineno">  679 </span><span class="spaces">        </span><span class="nottickedoff">NotRunning -&gt; pure ()</span>
+<span class="lineno">  680 </span><span class="spaces">        </span><span class="nottickedoff">Suspended{} -&gt; panic &quot;progressPhase&quot; [&quot;Progress system is suspended&quot;]</span>
+<span class="lineno">  681 </span><span class="spaces">        </span><span class="nottickedoff">IsRunning printstate (op, _oldphase, amt) -&gt; do</span>
+<span class="lineno">  682 </span><span class="spaces">            </span><span class="nottickedoff">let info' = (op, phase, amt)</span>
+<span class="lineno">  683 </span><span class="spaces">            </span><span class="nottickedoff">printstate' &lt;- progressUpdate printstate info'</span>
+<span class="lineno">  684 </span><span class="spaces">            </span><span class="nottickedoff">IORef.writeIORef progressRef $ IsRunning printstate' info'</span></span>
+<span class="lineno">  685 </span>
+<span class="lineno">  686 </span>-- | Set how far along the current phase of the current operation is.
+<span class="lineno">  687 </span>--   The arguments @n Nothing@ print as &quot;n / ??&quot;; the arguments
+<span class="lineno">  688 </span>--   @n (Just m)@ print as &quot;n / m&quot;.
+<span class="lineno">  689 </span>--
+<span class="lineno">  690 </span>--   The prints are throttled to one per second, so it isn't necessary
+<span class="lineno">  691 </span>--   (within reason) to try to figure out how often to call this; just
+<span class="lineno">  692 </span>--   call it.
+<span class="lineno">  693 </span>--
+<span class="lineno">  694 </span>progressAmount :: SharedContext -&gt; Int -&gt; Maybe Int -&gt; IO ()
+<span class="lineno">  695 </span><span class="decl"><span class="nottickedoff">progressAmount sc n mm = do</span>
+<span class="lineno">  696 </span><span class="spaces">    </span><span class="nottickedoff">state &lt;- getState sc</span>
+<span class="lineno">  697 </span><span class="spaces">    </span><span class="nottickedoff">let progressRef = stateProgress state</span>
+<span class="lineno">  698 </span><span class="spaces">    </span><span class="nottickedoff">progress &lt;- IORef.readIORef progressRef</span>
+<span class="lineno">  699 </span><span class="spaces">    </span><span class="nottickedoff">case progress of</span>
+<span class="lineno">  700 </span><span class="spaces">        </span><span class="nottickedoff">NotRunning -&gt; pure ()</span>
+<span class="lineno">  701 </span><span class="spaces">        </span><span class="nottickedoff">Suspended{} -&gt; panic &quot;progressAmount&quot; [&quot;Progress system is suspended&quot;]</span>
+<span class="lineno">  702 </span><span class="spaces">        </span><span class="nottickedoff">IsRunning printstate (op, phase, _oldamt) -&gt; do</span>
+<span class="lineno">  703 </span><span class="spaces">            </span><span class="nottickedoff">let info' = (op, phase, Just (n, mm))</span>
+<span class="lineno">  704 </span><span class="spaces">            </span><span class="nottickedoff">printstate' &lt;- progressUpdate printstate info'</span>
+<span class="lineno">  705 </span><span class="spaces">            </span><span class="nottickedoff">IORef.writeIORef progressRef $ IsRunning printstate' info'</span></span>
+<span class="lineno">  706 </span>
+<span class="lineno">  707 </span>-- | Issue an interim message while the progress system is running.
+<span class="lineno">  708 </span>--
+<span class="lineno">  709 </span>--   The interim message is treated as part of the progress output, so
+<span class="lineno">  710 </span>--   it's always printed to the terminal. It's also printed regardless
+<span class="lineno">  711 </span>--   of whether the initial ten second timer has expired, or whether
+<span class="lineno">  712 </span>--   it's been at least one second since the last print, so don't spam
+<span class="lineno">  713 </span>--   these.
+<span class="lineno">  714 </span>--
+<span class="lineno">  715 </span>--   Takes care of clearing the transient input so the output isn't
+<span class="lineno">  716 </span>--   garbled. We always blank the whole line to avoid complications
+<span class="lineno">  717 </span>--   trying to figure out the length in case the message text we want
+<span class="lineno">  718 </span>--   to print is multi-line, which it might reasonably be, especially
+<span class="lineno">  719 </span>--   for the prettyprinter variant.
+<span class="lineno">  720 </span>--
+<span class="lineno">  721 </span>progressInterim :: SharedContext -&gt; Text -&gt; IO ()
+<span class="lineno">  722 </span><span class="decl"><span class="nottickedoff">progressInterim sc msg = do</span>
+<span class="lineno">  723 </span><span class="spaces">    </span><span class="nottickedoff">state &lt;- getState sc</span>
+<span class="lineno">  724 </span><span class="spaces">    </span><span class="nottickedoff">let progressRef = stateProgress state</span>
+<span class="lineno">  725 </span><span class="spaces">    </span><span class="nottickedoff">progress &lt;- IORef.readIORef progressRef</span>
+<span class="lineno">  726 </span><span class="spaces">    </span><span class="nottickedoff">case progress of</span>
+<span class="lineno">  727 </span><span class="spaces">        </span><span class="nottickedoff">NotRunning -&gt; pure ()</span>
+<span class="lineno">  728 </span><span class="spaces">        </span><span class="nottickedoff">Suspended{} -&gt; panic &quot;progressInterim&quot; [&quot;Progress system is suspended&quot;]</span>
+<span class="lineno">  729 </span><span class="spaces">        </span><span class="nottickedoff">IsRunning printstate info -&gt; do</span>
+<span class="lineno">  730 </span><span class="spaces">            </span><span class="nottickedoff">(printstate', th) &lt;- case printstate of</span>
+<span class="lineno">  731 </span><span class="spaces">                 </span><span class="nottickedoff">NothingYet startTime -&gt; do</span>
+<span class="lineno">  732 </span><span class="spaces">                     </span><span class="nottickedoff">th &lt;- openTerminal</span>
+<span class="lineno">  733 </span><span class="spaces">                     </span><span class="nottickedoff">pure (HaveHandle startTime th, th)</span>
+<span class="lineno">  734 </span><span class="spaces">                 </span><span class="nottickedoff">HaveHandle _startTime th -&gt;</span>
+<span class="lineno">  735 </span><span class="spaces">                     </span><span class="nottickedoff">pure (printstate, th)</span>
+<span class="lineno">  736 </span><span class="spaces">                 </span><span class="nottickedoff">Printing lastTime screenpos th -&gt; do</span>
+<span class="lineno">  737 </span><span class="spaces">                     </span><span class="nottickedoff">thPutStr th $ Text.replicate screenpos &quot; &quot; &lt;&gt; &quot;\r&quot;</span>
+<span class="lineno">  738 </span><span class="spaces">                     </span><span class="nottickedoff">pure (Printing lastTime 0 th, th)</span>
+<span class="lineno">  739 </span><span class="spaces">            </span><span class="nottickedoff">thPutStrLn th msg</span>
+<span class="lineno">  740 </span><span class="spaces">            </span><span class="nottickedoff">IORef.writeIORef progressRef $ IsRunning printstate' info</span></span>
+<span class="lineno">  741 </span>
+<span class="lineno">  742 </span>-- | Variant of `progressInterim` that takes a `PPS.Doc`.
+<span class="lineno">  743 </span>progressInterim' :: SharedContext -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno">  744 </span><span class="decl"><span class="nottickedoff">progressInterim' sc msg = do</span>
+<span class="lineno">  745 </span><span class="spaces">    </span><span class="nottickedoff">ppopts &lt;- scGetPPOpts sc</span>
+<span class="lineno">  746 </span><span class="spaces">    </span><span class="nottickedoff">let msg' = PPS.renderText ppopts msg</span>
+<span class="lineno">  747 </span><span class="spaces">    </span><span class="nottickedoff">progressInterim sc msg'</span></span>
+<span class="lineno">  748 </span>
+<span class="lineno">  749 </span>-- | Suspend the progress system in order to use the terminal for
+<span class="lineno">  750 </span>--   something else. Clears the current output.
+<span class="lineno">  751 </span>--
+<span class="lineno">  752 </span>--   Error and warning etc. prints will suspend and resume for you.
+<span class="lineno">  753 </span>--   If you want to do other prints or console I/O, suspend and resume
+<span class="lineno">  754 </span>--   explicitly. Otherwise the output's likely to be garbled. (Note
+<span class="lineno">  755 </span>--   that probably you shouldn't be doing custom console I/O.)
+<span class="lineno">  756 </span>--
+<span class="lineno">  757 </span>progressSuspend :: SharedContext -&gt; IO ()
+<span class="lineno">  758 </span><span class="decl"><span class="nottickedoff">progressSuspend sc = do</span>
+<span class="lineno">  759 </span><span class="spaces">    </span><span class="nottickedoff">state &lt;- getState sc</span>
+<span class="lineno">  760 </span><span class="spaces">    </span><span class="nottickedoff">let progressRef = stateProgress state</span>
+<span class="lineno">  761 </span><span class="spaces">    </span><span class="nottickedoff">progress &lt;- IORef.readIORef progressRef</span>
+<span class="lineno">  762 </span><span class="spaces">    </span><span class="nottickedoff">case progress of</span>
+<span class="lineno">  763 </span><span class="spaces">        </span><span class="nottickedoff">NotRunning{} -&gt; pure ()</span>
+<span class="lineno">  764 </span><span class="spaces">        </span><span class="nottickedoff">Suspended{} -&gt; panic &quot;progressSuspend&quot; [&quot;Already suspended!&quot;]</span>
+<span class="lineno">  765 </span><span class="spaces">        </span><span class="nottickedoff">IsRunning printstate info -&gt; do</span>
+<span class="lineno">  766 </span><span class="spaces">            </span><span class="nottickedoff">printstate' &lt;- case printstate of</span>
+<span class="lineno">  767 </span><span class="spaces">                </span><span class="nottickedoff">NothingYet{} -&gt; pure printstate</span>
+<span class="lineno">  768 </span><span class="spaces">                </span><span class="nottickedoff">HaveHandle{} -&gt; pure printstate</span>
+<span class="lineno">  769 </span><span class="spaces">                </span><span class="nottickedoff">Printing lastTime screenpos th -&gt; do</span>
+<span class="lineno">  770 </span><span class="spaces">                     </span><span class="nottickedoff">thPutStr th $ Text.replicate screenpos &quot; &quot; &lt;&gt; &quot;\r&quot;</span>
+<span class="lineno">  771 </span><span class="spaces">                     </span><span class="nottickedoff">pure $ Printing lastTime 0 th</span>
+<span class="lineno">  772 </span><span class="spaces">            </span><span class="nottickedoff">IORef.writeIORef progressRef $ Suspended printstate' info</span></span>
+<span class="lineno">  773 </span>
+<span class="lineno">  774 </span>-- | Undo `progressSuspend`. Resets the printing timer.
+<span class="lineno">  775 </span>progressResume :: SharedContext -&gt; IO ()
+<span class="lineno">  776 </span><span class="decl"><span class="nottickedoff">progressResume sc = do</span>
+<span class="lineno">  777 </span><span class="spaces">    </span><span class="nottickedoff">state &lt;- getState sc</span>
+<span class="lineno">  778 </span><span class="spaces">    </span><span class="nottickedoff">let progressRef = stateProgress state</span>
+<span class="lineno">  779 </span><span class="spaces">    </span><span class="nottickedoff">progress &lt;- IORef.readIORef progressRef</span>
+<span class="lineno">  780 </span><span class="spaces">    </span><span class="nottickedoff">case progress of</span>
+<span class="lineno">  781 </span><span class="spaces">        </span><span class="nottickedoff">NotRunning{} -&gt; pure ()</span>
+<span class="lineno">  782 </span><span class="spaces">        </span><span class="nottickedoff">Suspended printstate info -&gt; do</span>
+<span class="lineno">  783 </span><span class="spaces">            </span><span class="nottickedoff">printstate' &lt;- case printstate of</span>
+<span class="lineno">  784 </span><span class="spaces">                </span><span class="nottickedoff">NothingYet{} -&gt; pure printstate</span>
+<span class="lineno">  785 </span><span class="spaces">                </span><span class="nottickedoff">HaveHandle{} -&gt; pure printstate</span>
+<span class="lineno">  786 </span><span class="spaces">                </span><span class="nottickedoff">Printing _lastTime screenpos th -&gt; do</span>
+<span class="lineno">  787 </span><span class="spaces">                    </span><span class="nottickedoff">now &lt;- Clock.getCurrentTime</span>
+<span class="lineno">  788 </span><span class="spaces">                    </span><span class="nottickedoff">pure $ Printing now screenpos th</span>
+<span class="lineno">  789 </span><span class="spaces">            </span><span class="nottickedoff">IORef.writeIORef progressRef $ IsRunning printstate' info</span>
+<span class="lineno">  790 </span><span class="spaces">        </span><span class="nottickedoff">IsRunning{} -&gt;</span>
+<span class="lineno">  791 </span><span class="spaces">            </span><span class="nottickedoff">panic &quot;progressResume&quot; [&quot;Not suspended!&quot;]</span></span>
+<span class="lineno">  792 </span>
+<span class="lineno">  793 </span>-- | Variant suspend/resume for internal use, with primitive printing
+<span class="lineno">  794 </span>--   actions only that don't touch the progress state. Because we want
+<span class="lineno">  795 </span>--   to suspend and resume for every error or warning print, so said
+<span class="lineno">  796 </span>--   prints don't get embedded in the progress output, we need to not
+<span class="lineno">  797 </span>--   croak if already suspended. We do need to clear the current
+<span class="lineno">  798 </span>--   output. But we don't need to actually adjust the state while
+<span class="lineno">  799 </span>--   doing the print, either.
+<span class="lineno">  800 </span>--
+<span class="lineno">  801 </span>withoutProgress :: SharedContext -&gt; IO a -&gt; IO a
+<span class="lineno">  802 </span><span class="decl"><span class="istickedoff">withoutProgress sc action = do</span>
+<span class="lineno">  803 </span><span class="spaces">    </span><span class="istickedoff">let <span class="nottickedoff">clear printstate = case printstate of</span></span>
+<span class="lineno">  804 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">NothingYet{} -&gt; pure printstate</span></span>
+<span class="lineno">  805 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">HaveHandle{} -&gt; pure printstate</span></span>
+<span class="lineno">  806 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">Printing lastTime screenpos th -&gt; do</span></span>
+<span class="lineno">  807 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">thPutStr th $ Text.replicate screenpos &quot; &quot; &lt;&gt; &quot;\r&quot;</span></span>
+<span class="lineno">  808 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">pure $ Printing lastTime 0 th</span></span>
+<span class="lineno">  809 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  810 </span><span class="spaces">    </span><span class="istickedoff">state &lt;- getState sc</span>
+<span class="lineno">  811 </span><span class="spaces">    </span><span class="istickedoff">let progressRef = stateProgress state</span>
+<span class="lineno">  812 </span><span class="spaces">    </span><span class="istickedoff">progress &lt;- IORef.readIORef progressRef</span>
+<span class="lineno">  813 </span><span class="spaces">    </span><span class="istickedoff">progress' &lt;- case progress of</span>
+<span class="lineno">  814 </span><span class="spaces">        </span><span class="istickedoff">NotRunning{} -&gt; pure progress</span>
+<span class="lineno">  815 </span><span class="spaces">        </span><span class="istickedoff">Suspended printstate info -&gt; <span class="nottickedoff">do</span></span>
+<span class="lineno">  816 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">printstate' &lt;- clear printstate</span></span>
+<span class="lineno">  817 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">pure $ Suspended printstate' info</span></span>
+<span class="lineno">  818 </span><span class="spaces">        </span><span class="istickedoff">IsRunning printstate info -&gt; <span class="nottickedoff">do</span></span>
+<span class="lineno">  819 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">printstate' &lt;- clear printstate</span></span>
+<span class="lineno">  820 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">pure $ Suspended printstate' info</span></span>
+<span class="lineno">  821 </span><span class="spaces">    </span><span class="istickedoff">result &lt;- action</span>
+<span class="lineno">  822 </span><span class="spaces">    </span><span class="istickedoff">IORef.writeIORef progressRef progress'</span>
+<span class="lineno">  823 </span><span class="spaces">    </span><span class="istickedoff">pure <span class="nottickedoff">result</span></span></span>
+<span class="lineno">  824 </span>
+<span class="lineno">  825 </span>-- | Shut down the progress system.
+<span class="lineno">  826 </span>--
+<span class="lineno">  827 </span>--   It's important to actually do this because otherwise nothing will
+<span class="lineno">  828 </span>--   close the file handle.
+<span class="lineno">  829 </span>--
+<span class="lineno">  830 </span>--   Note that while `progressStart` will panic if you try to start
+<span class="lineno">  831 </span>--   when the system is already running, this and the other functions
+<span class="lineno">  832 </span>--   do not panic if the progress system is /not/ running. This is
+<span class="lineno">  833 </span>--   because the progress system does nothing at all if the console is
+<span class="lineno">  834 </span>--   in message-collecting mode.
+<span class="lineno">  835 </span>--
+<span class="lineno">  836 </span>--   Calls to non-deferred error prints, a `checkFail` that fails, or
+<span class="lineno">  837 </span>--   the semi-internal function `consoleInternalHardFail` will do this
+<span class="lineno">  838 </span>--   for you.
+<span class="lineno">  839 </span>--
+<span class="lineno">  840 </span>progressEnd :: SharedContext -&gt; IO ()
+<span class="lineno">  841 </span><span class="decl"><span class="istickedoff">progressEnd sc = do</span>
+<span class="lineno">  842 </span><span class="spaces">    </span><span class="istickedoff">let <span class="nottickedoff">closeState printstate = do</span></span>
+<span class="lineno">  843 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">th &lt;- case printstate of</span></span>
+<span class="lineno">  844 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">NothingYet _startTime -&gt; pure Nothing</span></span>
+<span class="lineno">  845 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">HaveHandle _startTime th -&gt; pure th</span></span>
+<span class="lineno">  846 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">Printing _lastTime 0 th -&gt; pure th</span></span>
+<span class="lineno">  847 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">Printing _lastTime screenpos th -&gt; do</span></span>
+<span class="lineno">  848 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">thPutStr th $ Text.replicate screenpos &quot; &quot; &lt;&gt; &quot;\r&quot;</span></span>
+<span class="lineno">  849 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">pure th</span></span>
+<span class="lineno">  850 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">case th of</span></span>
+<span class="lineno">  851 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">Nothing -&gt; pure ()</span></span>
+<span class="lineno">  852 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">Just h -&gt; IO.hClose h</span></span>
+<span class="lineno">  853 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  854 </span><span class="spaces">    </span><span class="istickedoff">state &lt;- getState sc</span>
+<span class="lineno">  855 </span><span class="spaces">    </span><span class="istickedoff">let progressRef = stateProgress state</span>
+<span class="lineno">  856 </span><span class="spaces">    </span><span class="istickedoff">progress &lt;- IORef.readIORef progressRef</span>
+<span class="lineno">  857 </span><span class="spaces">    </span><span class="istickedoff">case progress of</span>
+<span class="lineno">  858 </span><span class="spaces">            </span><span class="istickedoff">NotRunning -&gt; pure <span class="nottickedoff">()</span></span>
+<span class="lineno">  859 </span><span class="spaces">            </span><span class="istickedoff">Suspended printstate _info -&gt;</span>
+<span class="lineno">  860 </span><span class="spaces">                </span><span class="istickedoff">-- Need to handle this case rather than panic in case</span>
+<span class="lineno">  861 </span><span class="spaces">                </span><span class="istickedoff">-- someone suspends, then issues an error.</span>
+<span class="lineno">  862 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">closeState printstate</span></span>
+<span class="lineno">  863 </span><span class="spaces">            </span><span class="istickedoff">IsRunning printstate _info -&gt; <span class="nottickedoff">do</span></span>
+<span class="lineno">  864 </span><span class="spaces">                </span><span class="istickedoff"><span class="nottickedoff">closeState printstate</span></span>
+<span class="lineno">  865 </span><span class="spaces">    </span><span class="istickedoff">IORef.writeIORef progressRef NotRunning</span></span>
+<span class="lineno">  866 </span>
+<span class="lineno">  867 </span>
+<span class="lineno">  868 </span>------------------------------------------------------------
+<span class="lineno">  869 </span>-- Failure and trace request handling
+<span class="lineno">  870 </span>
+<span class="lineno">  871 </span>-- | Set the failure flag. (Internal)
+<span class="lineno">  872 </span>fail :: SharedContext -&gt; IO ()
+<span class="lineno">  873 </span><span class="decl"><span class="istickedoff">fail sc = do</span>
+<span class="lineno">  874 </span><span class="spaces">    </span><span class="istickedoff">failureRef &lt;- stateFailure &lt;$&gt; getState sc</span>
+<span class="lineno">  875 </span><span class="spaces">    </span><span class="istickedoff">IORef.writeIORef failureRef Failed</span></span>
+<span class="lineno">  876 </span>
+<span class="lineno">  877 </span>-- | Ask for a stack trace. (Exported, but not meant for general use.)
+<span class="lineno">  878 </span>--
+<span class="lineno">  879 </span>--   This is exported so higher-level implementations of @errDX@ and
+<span class="lineno">  880 </span>--   @errX@ can request a stack trace.
+<span class="lineno">  881 </span>--
+<span class="lineno">  882 </span>consoleInternalRequestTrace :: SharedContext -&gt; IO ()
+<span class="lineno">  883 </span><span class="decl"><span class="nottickedoff">consoleInternalRequestTrace sc = do</span>
+<span class="lineno">  884 </span><span class="spaces">    </span><span class="nottickedoff">traceRef &lt;- stateTrace &lt;$&gt; getState sc</span>
+<span class="lineno">  885 </span><span class="spaces">    </span><span class="nottickedoff">IORef.writeIORef traceRef WantTrace</span></span>
+<span class="lineno">  886 </span>
+<span class="lineno">  887 </span>-- | Fail for real (by throwing `Failure`).
+<span class="lineno">  888 </span>--
+<span class="lineno">  889 </span>--   Exported for use by higher-level console implementations.
+<span class="lineno">  890 </span>--
+<span class="lineno">  891 </span>consoleInternalHardFail :: SharedContext -&gt; IO a
+<span class="lineno">  892 </span><span class="decl"><span class="istickedoff">consoleInternalHardFail sc = do</span>
+<span class="lineno">  893 </span><span class="spaces">    </span><span class="istickedoff">state &lt;- getState sc</span>
+<span class="lineno">  894 </span><span class="spaces">    </span><span class="istickedoff">let failureRef = stateFailure state</span>
+<span class="lineno">  895 </span><span class="spaces">    </span><span class="istickedoff">let traceRef = stateTrace state</span>
+<span class="lineno">  896 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  897 </span><span class="spaces">    </span><span class="istickedoff">-- Shut off any pending progress printing</span>
+<span class="lineno">  898 </span><span class="spaces">    </span><span class="istickedoff">progressEnd sc</span>
+<span class="lineno">  899 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  900 </span><span class="spaces">    </span><span class="istickedoff">-- Check for a trace</span>
+<span class="lineno">  901 </span><span class="spaces">    </span><span class="istickedoff">trace &lt;- IORef.readIORef traceRef</span>
+<span class="lineno">  902 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  903 </span><span class="spaces">    </span><span class="istickedoff">-- Clear both flags.</span>
+<span class="lineno">  904 </span><span class="spaces">    </span><span class="istickedoff">IORef.writeIORef failureRef NotFailedYet</span>
+<span class="lineno">  905 </span><span class="spaces">    </span><span class="istickedoff">IORef.writeIORef traceRef NoTrace</span>
+<span class="lineno">  906 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  907 </span><span class="spaces">    </span><span class="istickedoff">-- For now use the existing stack trace mechanism that</span>
+<span class="lineno">  908 </span><span class="spaces">    </span><span class="istickedoff">-- responds to `Supp.Fatal True`. That should be removed in favor</span>
+<span class="lineno">  909 </span><span class="spaces">    </span><span class="istickedoff">-- of printing one from here. FUTURE</span>
+<span class="lineno">  910 </span><span class="spaces">    </span><span class="istickedoff">throwIO (Supp.Fatal (trace == WantTrace))</span></span>
+<span class="lineno">  911 </span>
+<span class="lineno">  912 </span>-- | Check the failure flag and fail hard if it's been set.
+<span class="lineno">  913 </span>checkFail :: SharedContext -&gt; IO ()
+<span class="lineno">  914 </span><span class="decl"><span class="istickedoff">checkFail sc = do</span>
+<span class="lineno">  915 </span><span class="spaces">    </span><span class="istickedoff">state &lt;- getState sc</span>
+<span class="lineno">  916 </span><span class="spaces">    </span><span class="istickedoff">let failureRef = stateFailure state</span>
+<span class="lineno">  917 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  918 </span><span class="spaces">    </span><span class="istickedoff">failure &lt;- IORef.readIORef failureRef</span>
+<span class="lineno">  919 </span><span class="spaces">    </span><span class="istickedoff">when (failure == Failed) $ consoleInternalHardFail sc</span></span>
+<span class="lineno">  920 </span>
+<span class="lineno">  921 </span>
+<span class="lineno">  922 </span>------------------------------------------------------------
+<span class="lineno">  923 </span>-- Error/warning functions in `Text`
+<span class="lineno">  924 </span>
+<span class="lineno">  925 </span>-- Common bits
+<span class="lineno">  926 </span>
+<span class="lineno">  927 </span>addPos :: IsPosition pos =&gt; pos -&gt; Text -&gt; Text
+<span class="lineno">  928 </span><span class="decl"><span class="istickedoff">addPos pos msg =</span>
+<span class="lineno">  929 </span><span class="spaces">    </span><span class="istickedoff">let pos' = ppPosition pos in</span>
+<span class="lineno">  930 </span><span class="spaces">    </span><span class="istickedoff">pos' &lt;&gt; &quot;: &quot; &lt;&gt; msg</span></span>
+<span class="lineno">  931 </span>
+<span class="lineno">  932 </span>-- Deferred errors
+<span class="lineno">  933 </span>
+<span class="lineno">  934 </span>errDN :: SharedContext -&gt; Text -&gt; IO ()
+<span class="lineno">  935 </span><span class="decl"><span class="nottickedoff">errDN sc msg = do</span>
+<span class="lineno">  936 </span><span class="spaces">    </span><span class="nottickedoff">say sc MsgIsReady $ &quot;Error: &quot; &lt;&gt; msg</span>
+<span class="lineno">  937 </span><span class="spaces">    </span><span class="nottickedoff">fail sc</span></span>
+<span class="lineno">  938 </span>
+<span class="lineno">  939 </span>errDP :: IsPosition pos =&gt; SharedContext -&gt; pos -&gt; Text -&gt; IO ()
+<span class="lineno">  940 </span><span class="decl"><span class="istickedoff">errDP sc pos msg = do</span>
+<span class="lineno">  941 </span><span class="spaces">    </span><span class="istickedoff">say sc MsgIsReady $ addPos pos $ &quot;Error: &quot; &lt;&gt; msg</span>
+<span class="lineno">  942 </span><span class="spaces">    </span><span class="istickedoff">fail sc</span></span>
+<span class="lineno">  943 </span>
+<span class="lineno">  944 </span>consoleInternalErrDX :: SharedContext -&gt; Text -&gt; IO ()
+<span class="lineno">  945 </span><span class="decl"><span class="nottickedoff">consoleInternalErrDX sc msg = do</span>
+<span class="lineno">  946 </span><span class="spaces">    </span><span class="nottickedoff">say sc MsgNeedsPos $ &quot;Error: &quot; &lt;&gt; msg</span>
+<span class="lineno">  947 </span><span class="spaces">    </span><span class="nottickedoff">fail sc</span></span>
+<span class="lineno">  948 </span>
+<span class="lineno">  949 </span>-- Immediate errors
+<span class="lineno">  950 </span>
+<span class="lineno">  951 </span>errN :: SharedContext -&gt; Text -&gt; IO a
+<span class="lineno">  952 </span><span class="decl"><span class="istickedoff">errN sc msg = do</span>
+<span class="lineno">  953 </span><span class="spaces">    </span><span class="istickedoff">say sc MsgIsReady $ &quot;Error: &quot; &lt;&gt; msg</span>
+<span class="lineno">  954 </span><span class="spaces">    </span><span class="istickedoff">consoleInternalHardFail sc</span></span>
+<span class="lineno">  955 </span>
+<span class="lineno">  956 </span>errP :: IsPosition pos =&gt; SharedContext -&gt; pos -&gt; Text -&gt; IO a
+<span class="lineno">  957 </span><span class="decl"><span class="nottickedoff">errP sc pos msg = do</span>
+<span class="lineno">  958 </span><span class="spaces">    </span><span class="nottickedoff">say sc MsgIsReady $ addPos pos $ &quot;Error: &quot; &lt;&gt; msg</span>
+<span class="lineno">  959 </span><span class="spaces">    </span><span class="nottickedoff">consoleInternalHardFail sc</span></span>
+<span class="lineno">  960 </span>    
+<span class="lineno">  961 </span>consoleInternalErrX :: SharedContext -&gt; Text -&gt; IO a
+<span class="lineno">  962 </span><span class="decl"><span class="nottickedoff">consoleInternalErrX sc msg = do</span>
+<span class="lineno">  963 </span><span class="spaces">    </span><span class="nottickedoff">say sc MsgNeedsPos $ &quot;Error: &quot; &lt;&gt; msg</span>
+<span class="lineno">  964 </span><span class="spaces">    </span><span class="nottickedoff">consoleInternalHardFail sc</span></span>
+<span class="lineno">  965 </span>
+<span class="lineno">  966 </span>-- Warnings
+<span class="lineno">  967 </span>
+<span class="lineno">  968 </span>warnN :: SharedContext -&gt; Text -&gt; IO ()
+<span class="lineno">  969 </span><span class="decl"><span class="istickedoff">warnN sc msg = say sc MsgIsReady $ &quot;Warning: &quot; &lt;&gt; msg</span></span>
+<span class="lineno">  970 </span>
+<span class="lineno">  971 </span>warnP :: IsPosition pos =&gt; SharedContext -&gt; pos -&gt; Text -&gt; IO ()
+<span class="lineno">  972 </span><span class="decl"><span class="istickedoff">warnP sc pos msg = say sc MsgIsReady $ addPos pos $ &quot;Warning: &quot; &lt;&gt; msg</span></span>
+<span class="lineno">  973 </span>
+<span class="lineno">  974 </span>consoleInternalWarnX :: SharedContext -&gt; Text -&gt; IO ()
+<span class="lineno">  975 </span><span class="decl"><span class="nottickedoff">consoleInternalWarnX sc msg = say sc MsgNeedsPos $ &quot;Warning: &quot; &lt;&gt; msg</span></span>
+<span class="lineno">  976 </span>
+<span class="lineno">  977 </span>-- Notices
+<span class="lineno">  978 </span>
+<span class="lineno">  979 </span>-- XXX: it is probably good to insert &quot;Notice:&quot; as I'd planned...
+<span class="lineno">  980 </span>-- XXX: but not quite yet: it creates a huge test footprint.
+<span class="lineno">  981 </span>
+<span class="lineno">  982 </span>noteN :: SharedContext -&gt; Text -&gt; IO ()
+<span class="lineno">  983 </span><span class="decl"><span class="istickedoff">noteN sc msg = say sc MsgIsReady $ &quot;Note: &quot; &lt;&gt; msg</span></span>
+<span class="lineno">  984 </span>
+<span class="lineno">  985 </span>noteP :: SharedContext -&gt; IsPosition pos =&gt; pos -&gt; Text -&gt; IO ()
+<span class="lineno">  986 </span><span class="decl"><span class="istickedoff">noteP sc pos msg = say sc MsgIsReady $ addPos pos $ &quot;Note: &quot; &lt;&gt; msg</span></span>
+<span class="lineno">  987 </span>
+<span class="lineno">  988 </span>consoleInternalNoteX :: SharedContext -&gt; Text -&gt; IO ()
+<span class="lineno">  989 </span><span class="decl"><span class="nottickedoff">consoleInternalNoteX sc msg = say sc MsgNeedsPos $ &quot;Note: &quot; &lt;&gt; msg</span></span>
+<span class="lineno">  990 </span>
+<span class="lineno">  991 </span>-- Comments
+<span class="lineno">  992 </span>
+<span class="lineno">  993 </span>commentN :: SharedContext -&gt; Text -&gt; IO ()
+<span class="lineno">  994 </span><span class="decl"><span class="istickedoff">commentN sc msg = say sc MsgIsReady msg</span></span>
+<span class="lineno">  995 </span>
+<span class="lineno">  996 </span>commentP :: IsPosition pos =&gt; SharedContext -&gt; pos -&gt; Text -&gt; IO ()
+<span class="lineno">  997 </span><span class="decl"><span class="istickedoff">commentP sc pos msg = say sc MsgIsReady $ addPos pos msg</span></span>
+<span class="lineno">  998 </span>
+<span class="lineno">  999 </span>consoleInternalCommentX :: SharedContext -&gt; Text -&gt; IO ()
+<span class="lineno"> 1000 </span><span class="decl"><span class="nottickedoff">consoleInternalCommentX sc msg = say sc MsgNeedsPos msg</span></span>
+<span class="lineno"> 1001 </span>
+<span class="lineno"> 1002 </span>
+<span class="lineno"> 1003 </span>------------------------------------------------------------
+<span class="lineno"> 1004 </span>-- Error/warning functions taking `PPS.Doc`
+<span class="lineno"> 1005 </span>
+<span class="lineno"> 1006 </span>-- These just dispatch to the `Text` versions after rendering the doc.
+<span class="lineno"> 1007 </span>-- Remember, the reason we provide these variants is to avoid needing
+<span class="lineno"> 1008 </span>-- the horizontal and vertical space to do the render call at the
+<span class="lineno"> 1009 </span>-- error call site. (And because trying to be polymorphic over string
+<span class="lineno"> 1010 </span>-- representations makes a mess.)
+<span class="lineno"> 1011 </span>
+<span class="lineno"> 1012 </span>-- XXX: ideally these should insert the &quot;Error:&quot; (or &quot;Warning:&quot; or
+<span class="lineno"> 1013 </span>-- &quot;Note:&quot;) prefix /before/ rendering so that the render takes their
+<span class="lineno"> 1014 </span>-- width into account. Also, it is probably a good idea to indent
+<span class="lineno"> 1015 </span>-- second and subsequent lines of a long message in order to make long
+<span class="lineno"> 1016 </span>-- messages visually distinct.
+<span class="lineno"> 1017 </span>
+<span class="lineno"> 1018 </span>render :: SharedContext -&gt; PPS.Doc -&gt; IO Text
+<span class="lineno"> 1019 </span><span class="decl"><span class="istickedoff">render sc msg = do</span>
+<span class="lineno"> 1020 </span><span class="spaces">    </span><span class="istickedoff">ppopts &lt;- scGetPPOpts sc</span>
+<span class="lineno"> 1021 </span><span class="spaces">    </span><span class="istickedoff">pure $ PPS.renderText ppopts msg</span></span>
+<span class="lineno"> 1022 </span>
+<span class="lineno"> 1023 </span>errDN' :: SharedContext -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno"> 1024 </span><span class="decl"><span class="nottickedoff">errDN' sc msg = errDN sc =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1025 </span>
+<span class="lineno"> 1026 </span>errDP' :: IsPosition pos =&gt; SharedContext -&gt; pos -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno"> 1027 </span><span class="decl"><span class="istickedoff">errDP' sc pos msg = errDP sc pos =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1028 </span>
+<span class="lineno"> 1029 </span>consoleInternalErrDX' :: SharedContext -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno"> 1030 </span><span class="decl"><span class="nottickedoff">consoleInternalErrDX' sc msg = consoleInternalErrDX sc =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1031 </span>
+<span class="lineno"> 1032 </span>errN' :: SharedContext -&gt; PPS.Doc -&gt; IO a
+<span class="lineno"> 1033 </span><span class="decl"><span class="nottickedoff">errN' sc msg = errN sc =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1034 </span>   
+<span class="lineno"> 1035 </span>errP' :: SharedContext -&gt; IsPosition pos =&gt; pos -&gt; PPS.Doc -&gt; IO a
+<span class="lineno"> 1036 </span><span class="decl"><span class="nottickedoff">errP' sc pos msg = errP sc pos =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1037 </span>
+<span class="lineno"> 1038 </span>consoleInternalErrX' :: SharedContext -&gt; PPS.Doc -&gt; IO a
+<span class="lineno"> 1039 </span><span class="decl"><span class="nottickedoff">consoleInternalErrX' sc msg = consoleInternalErrX sc =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1040 </span>
+<span class="lineno"> 1041 </span>warnN' :: SharedContext -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno"> 1042 </span><span class="decl"><span class="nottickedoff">warnN' sc msg = warnN sc =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1043 </span>
+<span class="lineno"> 1044 </span>warnP' :: SharedContext -&gt; IsPosition pos =&gt; pos -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno"> 1045 </span><span class="decl"><span class="istickedoff">warnP' sc pos msg = warnP sc pos =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1046 </span>
+<span class="lineno"> 1047 </span>consoleInternalWarnX' :: SharedContext -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno"> 1048 </span><span class="decl"><span class="nottickedoff">consoleInternalWarnX' sc msg = consoleInternalWarnX sc =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1049 </span>
+<span class="lineno"> 1050 </span>noteN' :: SharedContext -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno"> 1051 </span><span class="decl"><span class="nottickedoff">noteN' sc msg = noteN sc =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1052 </span>
+<span class="lineno"> 1053 </span>noteP' :: IsPosition pos =&gt; SharedContext -&gt; pos -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno"> 1054 </span><span class="decl"><span class="istickedoff">noteP' sc pos msg = noteP sc pos =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1055 </span>
+<span class="lineno"> 1056 </span>consoleInternalNoteX' :: SharedContext -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno"> 1057 </span><span class="decl"><span class="nottickedoff">consoleInternalNoteX' sc msg = consoleInternalNoteX sc =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1058 </span>
+<span class="lineno"> 1059 </span>commentN' :: SharedContext -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno"> 1060 </span><span class="decl"><span class="istickedoff">commentN' sc msg = commentN sc =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1061 </span>
+<span class="lineno"> 1062 </span>commentP' :: IsPosition pos =&gt; SharedContext -&gt; pos -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno"> 1063 </span><span class="decl"><span class="istickedoff">commentP' sc pos msg = commentP sc pos =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1064 </span>
+<span class="lineno"> 1065 </span>consoleInternalCommentX' :: SharedContext -&gt; PPS.Doc -&gt; IO ()
+<span class="lineno"> 1066 </span><span class="decl"><span class="nottickedoff">consoleInternalCommentX' sc msg = consoleInternalCommentX sc =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1067 </span>
+<span class="lineno"> 1068 </span>
+<span class="lineno"> 1069 </span>------------------------------------------------------------
+<span class="lineno"> 1070 </span>-- unimplemented
+<span class="lineno"> 1071 </span>
+<span class="lineno"> 1072 </span>-- | Complain about having reached an unimplemented code path.
+<span class="lineno"> 1073 </span>--
+<span class="lineno"> 1074 </span>--   This is partly like panic and partly like `errN`; the interface is
+<span class="lineno"> 1075 </span>--   like panic, and it prints like panic, but it only throws `Fatal`
+<span class="lineno"> 1076 </span>--   rather than a full panic.
+<span class="lineno"> 1077 </span>unimplemented :: HasCallStack =&gt; SharedContext -&gt; Text -&gt; Text -&gt; IO a
+<span class="lineno"> 1078 </span><span class="decl"><span class="nottickedoff">unimplemented sc loc msg = do</span>
+<span class="lineno"> 1079 </span><span class="spaces">    </span><span class="nottickedoff">let msglines = Supp.unimplementedMessage loc msg</span>
+<span class="lineno"> 1080 </span><span class="spaces">    </span><span class="nottickedoff">mapM_ (say sc MsgIsReady) msglines</span>
+<span class="lineno"> 1081 </span><span class="spaces">    </span><span class="nottickedoff">consoleInternalHardFail sc</span></span>
+<span class="lineno"> 1082 </span>
+<span class="lineno"> 1083 </span>
+
+</pre>
+</body>
+</html>
