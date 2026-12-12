@@ -18,4 +18,23 @@ file001.saw:2:1-2:2: Note: The found type Int arises from the form of this const
 3;
 ^
 
+file001.saw:3:1-3:6: Error: Type mismatch.
+    Expected: TopLevel t.1
+    Found:    String
+
+"abc";
+^^^^^
+file001.saw:3:1-3:6: Note: The expected type _ _ arises from the context of this statement
+"abc";
+^^^^^
+file001.saw:3:1-3:6: Note: The expected type's monad TopLevel arises from the context of this statement
+"abc";
+^^^^^
+file001.saw:3:1-3:6: Note: The expected type's 1st argument t.1 is a fresh type variable for a type implied here
+"abc";
+^^^^^
+file001.saw:3:1-3:6: Note: The found type String arises from the form of this constant
+"abc";
+^^^^^
+
 FAILED

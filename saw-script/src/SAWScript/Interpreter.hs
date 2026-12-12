@@ -66,10 +66,10 @@ import qualified Mir.Mir as MIR
 
 import SAWSupport.Position
 import qualified SAWSupport.Dump as Dump
-import SAWSupport.ConsoleSupport (Fatal(..))
 import qualified SAWSupport.ScopedMap as ScopedMap
 --import SAWSupport.ScopedMap (ScopedMap)
 import qualified SAWSupport.Pretty as PPS
+import qualified SAWSupport.Console as Cons
 
 import SAWCore.FiniteValue (FirstOrderValue(..))
 
@@ -88,8 +88,8 @@ import qualified SAWScript.Loader as Loader
 import SAWCentral.JavaType
 import SAWCentral.LLVMBuiltins
 import SAWCentral.Options
-import SAWScript.Typechecker (TCIncremental, initialTCIncremental, checkStmt, typesMatch, addAbstractType)
-import qualified SAWScript.Typechecker as Ty (Message(..), StmtContext(..), lookupValue, freezeBuiltins)
+import SAWScript.Typechecker (TCIncremental, initialTCIncremental, typesMatch, addAbstractType)
+import qualified SAWScript.Typechecker as Ty
 import SAWScript.Panic (HasCallStack, panic)
 import SAWCentral.TopLevel
 import SAWCentral.Utils
@@ -465,7 +465,6 @@ class (Monad m, MonadFail m) => InterpreterMonad m where
   liftTopLevel :: TopLevel a -> m a
   actionFromValue :: (FromValue a, ?rcx :: RunCtx) => FromValueHow -> Value -> m a
   mkValue :: SS.Pos -> RefChain -> m Value -> Value
-  getMonadContext :: m Ty.StmtContext
   pushScopeAny :: m ()
   popScopeAny :: m ()
   withEnvironAny :: Environ -> m a -> m a
@@ -474,7 +473,6 @@ instance InterpreterMonad TopLevel where
   liftTopLevel m = m
   actionFromValue = fromValue
   mkValue pos chain m = VTopLevel pos chain m
-  getMonadContext = return Ty.InTopLevel
   pushScopeAny = pushScope
   popScopeAny = popScope
   withEnvironAny = withEnviron
@@ -483,7 +481,6 @@ instance InterpreterMonad ProofScript where
   liftTopLevel m = scriptTopLevel m
   actionFromValue = fromValue
   mkValue pos chain m = VProofScript pos chain m
-  getMonadContext = return Ty.InProofScript
   pushScopeAny = scriptTopLevel pushScope
   popScopeAny = scriptTopLevel popScope
   withEnvironAny = withEnvironProofScript
@@ -492,7 +489,6 @@ instance InterpreterMonad LLVMSetupM where
   liftTopLevel m = llvmTopLevel m
   actionFromValue = fromValue
   mkValue pos chain m = VLLVMSetup pos chain m
-  getMonadContext = panic "getMonadContext" ["Called in LLVMSetup"]
   pushScopeAny = llvmTopLevel pushScope
   popScopeAny = llvmTopLevel popScope
   withEnvironAny = withEnvironLLVM
@@ -501,7 +497,6 @@ instance InterpreterMonad JVMSetupM where
   liftTopLevel m = jvmTopLevel m
   actionFromValue = fromValue
   mkValue pos chain m = VJVMSetup pos chain m
-  getMonadContext = panic "getMonadContext" ["Called in JVMSetup"]
   pushScopeAny = jvmTopLevel pushScope
   popScopeAny = jvmTopLevel popScope
   withEnvironAny = withEnvironJVM
@@ -510,48 +505,9 @@ instance InterpreterMonad MIRSetupM where
   liftTopLevel m = mirTopLevel m
   actionFromValue = fromValue
   mkValue pos chain m = VMIRSetup pos chain m
-  getMonadContext = panic "getMonadContext" ["Called in MIRSetup"]
   pushScopeAny = mirTopLevel pushScope
   popScopeAny = mirTopLevel popScope
   withEnvironAny = withEnvironMIR
-
-
-------------------------------------------------------------
--- Typechecker
-
--- Process a typechecker result.
--- Wraps the typechecker in the stuff needed to print its warnings and errors.
---
--- XXX: this code should probably live inside the typechecker, but if
--- not we should at least be using the copy in the loader instead of
--- having our own version.
---
--- Usage is processTypeCheck $ checkStmt ...
---
-processTypeCheck :: InterpreterMonad m => ([Ty.Message], a) -> m a
-processTypeCheck (msgs, output) =
-  liftTopLevel $ do
-    ppopts <- getPPOpts
-    let inspect msg (msgs', failed) = case msg of
-          Ty.Error p m -> ((Error, Just p, "Error: ", m) : msgs', True)
-          Ty.Warning p m -> ((Warn, Just p, "Warning: ", m) : msgs', failed)
-          Ty.Notice p m -> ((Info, Just p, "Note: ", m) : msgs', failed)
-          Ty.Comment p m -> ((Info, Just p, "", m) : msgs', failed)
-          Ty.Annotation m -> ((Info, Nothing, "", m) : msgs', failed)
-    let (msgs', failed) = foldr inspect ([], False) msgs
-
-    let issue (pri, mbPos, desc, msg) = do
-            -- XXX the print functions should be what knows how to show positions...
-            let pos' = case mbPos of
-                  Nothing -> ""
-                  Just pos -> prettyPosition pos <> ": "
-            let msg' = pos' <> desc <> msg
-            printOutLnTop pri $ PPS.render ppopts msg'
-    mapM_ issue msgs'
-
-    when failed $
-        liftIO $ X.throwIO $ Fatal False
-    pure output
 
 
 ------------------------------------------------------------
@@ -1380,54 +1336,11 @@ processStmtBind printBinds pos pat expr = do
 --   live in the monad state as long as that comes from saw-central.
 interpretTopStmt :: (InterpreterMonad m, ?rcx :: RunCtx) =>
   Bool {-^ whether to print non-unit result values -} ->
-  Bool {-^ whether to allow pure functions for the REPL -} ->
   TCIncremental ->
   SS.Stmt ->
   m TCIncremental
-interpretTopStmt printBinds replTypingHacks tcenv stmt = do
-  ctx <- getMonadContext
-
-  -- XXX shouldn't be typechecking one statement at a time
-  (stmt', tcenv') <- do
-      ppopts <- liftTopLevel $ getPPOpts
-      let typingResults =
-            if replTypingHacks then
-                let (msgs, result) = checkStmt ppopts tcenv ctx stmt in
-                let isError msg = case msg of
-                        Ty.Error{} -> True
-                        _ -> False
-                in
-                if any isError msgs then
-                    -- If it doesn't typecheck as a statement, and
-                    -- it was a plain expression, which will come
-                    -- through as _ <- e (`PImplicit` rather than
-                    -- `PWild`), wrap it in "return" and try again.
-                    case stmt of
-                        SS.StmtBind spos (SS.PImplicit wpos wty) e ->
-                            let epos = SS.getPos e
-                                ret = SS.Var epos "return"
-                                e' = SS.Application epos ret [(Nothing, e)]
-                                rstmt = SS.StmtBind spos (SS.PImplicit wpos wty) e'
-                            in
-                            let (msgs', result') =
-                                  checkStmt ppopts tcenv ctx rstmt
-                            in
-                            if any isError msgs' then
-                                -- did not work, use original messages
-                                (msgs, result)
-                            else
-                                -- worked, use this version
-                                (msgs', result')
-                        _ ->
-                            -- doesn't match, use the original errors
-                            (msgs, result)
-                else
-                    (msgs, result)
-            else
-                checkStmt ppopts tcenv ctx stmt
-      processTypeCheck typingResults
-
-  case stmt' of
+interpretTopStmt printBinds tcenv stmt = do
+  case stmt of
 
     SS.StmtBind pos pat expr -> do
       -- Note that while liftTopLevel $ processStmtBind will typecheck,
@@ -1476,7 +1389,7 @@ interpretTopStmt printBinds replTypingHacks tcenv stmt = do
     SS.StmtPushdir _ dir -> liftTopLevel $ pushdir dir
     SS.StmtPopdir _ -> liftTopLevel popdir
 
-  return tcenv'
+  return tcenv
 
 -- | Interpret multiple (syntactic top-level) statements in an
 --   interpreter monad. In practice this will be only the REPL monads,
@@ -1495,15 +1408,14 @@ interpretReplStmts ::
     m TCIncremental
 interpretReplStmts tlhook pshook tcenv stmts = do
   let printBinds = True
-  let replTypingHacks = True
   let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
   -- foldlM's function arg takes TCIncremental -> Stmt -> m TCIncremental
   -- so we can use interpretTopStmt directly
-  foldlM (interpretTopStmt printBinds replTypingHacks) tcenv stmts
+  foldlM (interpretTopStmt printBinds) tcenv stmts
 
 -- | Hook for AutoMatch
 stmtInterpreter :: StmtInterpreter
-stmtInterpreter ro _rw stmts = do
+stmtInterpreter ro rw stmts = do
   -- What AutoMatch provides is supposed to be a full script for the
   -- syntactic top level, not a do-block. Run it with interpretTopStmt
   -- so as to (a) get the right behavior (as long as interpretTopStmt
@@ -1531,10 +1443,23 @@ stmtInterpreter ro _rw stmts = do
       tlhook _ _ _ = liftIO $ fail "No subshells inside AutoMatch"
       pshook _ _ _ _ = liftIO $ fail "No proof subshells inside AutoMatch"
   (ro', rw', tcenv) <- buildTopLevelEnv opts scriptArgv tlhook pshook
-  -- (here we should typecheck the statements once interpretTopStmt
-  -- stops doing that)
+
+  -- however, let's keep the user's printing options
+  ppopts <- scGetPPOpts $ rwSharedContext rw
+
+  let (msgs, (stmts', tcenv')) = Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts
+  let dispatch msg = case msg of
+        Ty.Error pos msg' -> Cons.errDP' pos msg'
+        Ty.Warning pos msg' -> Cons.warnP' pos msg'
+        Ty.Notice pos msg' -> Cons.noteP' pos msg'
+        Ty.Comment pos msg' -> Cons.commentP' pos msg'
+        Ty.Annotation msg' -> Cons.commentN' msg'
+  mapM_ dispatch msgs
+  -- This crashes out if the above issued any errors
+  Cons.checkFail
+
   let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
-  let m = foldlM (interpretTopStmt False False) tcenv stmts
+  let m = foldlM (interpretTopStmt False) tcenv' stmts'
   _ <- runTopLevel m ro' rw'
   return ()
 
@@ -1567,7 +1492,7 @@ interpretFile tlhook pshook tcenv0 file runMain =
       sc <- getSharedContext
       opts <- getOptions
       ppopts <- getPPOpts
-      stmts <- io $ Loader.findAndLoadFileUnchecked sc opts ppopts file
+      (stmts, tcenv1) <- io $ Loader.findAndLoadFile sc opts ppopts tcenv0 file
 
       -- Since #2807, to maintain the historical behavior of "main"
       -- we need to run any "main" _inside_ the pushdir/popdir pair
@@ -1596,7 +1521,7 @@ interpretFile tlhook pshook tcenv0 file runMain =
       -- Run all the statements, including any "main".
       -- Discard the ultimate typechecker environment, because we're
       -- done with it when we get to the end of the file.
-      _tcenv' <- foldlM runStmt tcenv0 stmts'
+      _tcenv' <- foldlM runStmt tcenv1 stmts'
 
       writeVerificationSummary
 
@@ -1609,9 +1534,9 @@ interpretFile tlhook pshook tcenv0 file runMain =
         let wrapPrint oldFn = \lvl str -> oldFn lvl (withPos str)
             withPrint opts = opts { printOutFn = wrapPrint (printOutFn opts) }
         in
-        withOptions withPrint (interpretTopStmt False False tcenv s)
+        withOptions withPrint (interpretTopStmt False tcenv s)
       else
-        interpretTopStmt False False tcenv s
+        interpretTopStmt False tcenv s
 
 -- | Evaluate the value called 'main' from the current environment.
 interpretMain :: (?rcx :: RunCtx) => TCIncremental -> TopLevel ()
@@ -3287,23 +3212,29 @@ print_value v = do
   v' <- liftIO $ ppValue sc v
   printOutLnTop Info (Text.unpack v')
 
-dump_file_AST :: BuiltinContext -> Options -> Text -> TopLevel ()
-dump_file_AST _bic opts filetxt = do
+dump_file_AST :: (?rcx :: RunCtx) =>
+    BuiltinContext -> Options -> Text -> TopLevel ()
+dump_file_AST bic opts filetxt = do
     sc <- getSharedContext
     ppopts <- getPPOpts
+    ce <- getCryptolEnv
     liftIO $ do
+        let (_, tcenv) = primEnviron opts bic ce
         let file = Text.unpack filetxt
-        stmts <- Loader.findAndLoadFileUnchecked sc opts ppopts file
+        (stmts, _tcenv') <- Loader.findAndLoadFile sc opts ppopts tcenv file
         let dump = Dump.list $ map ASTDump.dumpStmt stmts
         mapM_ putStrLn $ Dump.renderString dump
 
-parser_printer_roundtrip :: BuiltinContext -> Options -> Text -> TopLevel ()
-parser_printer_roundtrip _bic opts filetxt = do
+parser_printer_roundtrip :: (?rcx :: RunCtx) =>
+    BuiltinContext -> Options -> Text -> TopLevel ()
+parser_printer_roundtrip bic opts filetxt = do
     sc <- getSharedContext
     ppopts <- getPPOpts
+    ce <- getCryptolEnv
     liftIO $ do
       let file = Text.unpack filetxt
-      stmts <- Loader.findAndLoadFileUnchecked sc opts ppopts file
+      let (_, tcenv) = primEnviron opts bic ce
+      (stmts, _tcenv') <- Loader.findAndLoadFile sc opts ppopts tcenv file
       PPS.renderStdout ppopts $ SS.prettyWholeModule stmts
 
 exec :: Text -> [Text] -> Text -> IO Text

@@ -19,54 +19,99 @@ StmtImport
    iAs: ---
    iSpec: Hiding bar
 StmtBind
-   pat: PImplicit
-   expr: Int 123
+   pat: PImplicit TyCon Int Prov: From element constant at include/syntax.saw:7:8-7:11
+   expr
+      Application
+         function: Var return
+         args: Int 123
 StmtBind
-   pat: PVar a
+   pat: PVar a TyCon Int Prov: From element constant at include/syntax.saw:8:13-8:16
    expr
       Application
          function: Var return
          args: Int 456
 StmtLet nonrebindable
    NonRecursiveDecl
-      dPos: include/syntax.saw:11:5-11:12
-      dPat: PVar f
-      dType: ---
+      dPos: include/syntax.saw:10:5-10:12
+      dPat
+         PVar f
+            TyFunc
+               provenance: Prov: From function header at include/syntax.saw:10:7-10:8 with body at include/syntax.saw:10:11-10:12
+               NamedParamInfo: 0
+               params: TyVar a.6 Prov: Fresh at include/syntax.saw:10:7-10:8
+               namedParams: ---
+               ret: TyVar a.6 Prov: Fresh at include/syntax.saw:10:7-10:8
+      dType
+         Schema {a.6}
+            TyFunc
+               provenance: Prov: From function header at include/syntax.saw:10:7-10:8 with body at include/syntax.saw:10:11-10:12
+               NamedParamInfo: 0
+               params: TyVar a.6 Prov: Fresh at include/syntax.saw:10:7-10:8
+               namedParams: ---
+               ret: TyVar a.6 Prov: Fresh at include/syntax.saw:10:7-10:8
       dDef
          Lambda f
-            params: PVar x
+            params: PVar x TyVar a.6 Prov: Fresh at include/syntax.saw:10:7-10:8
             body: Var x
 StmtLet nonrebindable
    Recursive decls:
       Decl
-         dPos: include/syntax.saw:13:5-13:12
-         dPat: PVar g
-         dType: ---
+         dPos: include/syntax.saw:12:5-12:12
+         dPat
+            PVar g
+               TyFunc
+                  provenance: Prov: From element argument list at include/syntax.saw:13:13-13:14
+                  NamedParamInfo: 0
+                  params: TyVar a.10 Prov: Fresh at include/syntax.saw:12:7-12:8
+                  namedParams: ---
+                  ret: TyVar a.10 Prov: Fresh at include/syntax.saw:12:7-12:8
+         dType
+            Schema {a.10}
+               TyFunc
+                  provenance: Prov: From function header at include/syntax.saw:12:7-12:8 with body at include/syntax.saw:12:11-12:12
+                  NamedParamInfo: 0
+                  params: TyVar a.10 Prov: Fresh at include/syntax.saw:12:7-12:8
+                  namedParams: ---
+                  ret: TyVar a.10 Prov: Fresh at include/syntax.saw:12:7-12:8
          dDef
             Lambda g
-               params: PVar x
+               params: PVar x TyVar a.10 Prov: Fresh at include/syntax.saw:12:7-12:8
                body: Var x
       Decl
-         dPos: include/syntax.saw:14:5-14:14
-         dPat: PVar h
-         dType: ---
+         dPos: include/syntax.saw:13:5-13:14
+         dPat
+            PVar h
+               TyFunc
+                  provenance: Prov: From function header at include/syntax.saw:13:7-13:8 with body at include/syntax.saw:13:11-13:14
+                  NamedParamInfo: 0
+                  params: TyVar a.10 Prov: Fresh at include/syntax.saw:12:7-12:8
+                  namedParams: ---
+                  ret: TyVar a.10 Prov: Fresh at include/syntax.saw:12:7-12:8
+         dType
+            Schema {a.10}
+               TyFunc
+                  provenance: Prov: From function header at include/syntax.saw:13:7-13:8 with body at include/syntax.saw:13:11-13:14
+                  NamedParamInfo: 0
+                  params: TyVar a.10 Prov: Fresh at include/syntax.saw:12:7-12:8
+                  namedParams: ---
+                  ret: TyVar a.10 Prov: Fresh at include/syntax.saw:12:7-12:8
          dDef
             Lambda h
-               params: PVar x
+               params: PVar x TyVar a.10 Prov: Fresh at include/syntax.saw:12:7-12:8
                body
                   Application
                      function: Var g
                      args: Var x
 StmtBind
-   pat: PImplicit
+   pat: PImplicit TyTuple Prov: From element constant at include/syntax.saw:21:10-21:12
    expr
       Block
          StmtCode {{  b = False  }}
          StmtLet nonrebindable
             NonRecursiveDecl
-               dPos: include/syntax.saw:18:7-18:51
-               dPat: PVar c
-               dType: ---
+               dPos: include/syntax.saw:17:7-17:51
+               dPat: PVar c TyCon Term Prov: From element expression at include/syntax.saw:17:24-17:35
+               dType: Schema {} TyCon Term Prov: From element expression at include/syntax.saw:17:24-17:35
                dDef
                   IfThenElse
                      cond: Var true
@@ -74,50 +119,55 @@ StmtBind
                      false: Code {{  True  }}
          StmtLet nonrebindable
             NonRecursiveDecl
-               dPos: include/syntax.saw:19:7-19:22
+               dPos: include/syntax.saw:18:7-18:28
                dPat
                   PTuple
-                     PVar d
-                     PVar e
-               dType: ---
+                     PVar d TyCon Term Prov: From element expression at include/syntax.saw:18:17-18:24
+                     PVar e TyCon Term Prov: From element expression at include/syntax.saw:17:24-17:35
+               dType
+                  Schema {}
+                     TyTuple
+                        Prov: From element expression at include/syntax.saw:18:16-18:28
+                        TyCon Term Prov: From element expression at include/syntax.saw:18:17-18:24
+                        TyCon Term Prov: From element expression at include/syntax.saw:17:24-17:35
                dDef
                   Tuple
-                     Var b
+                     Code {{  b  }}
                      Var c
-         StmtTypedef t TyCon Int Prov: Explicit at include/syntax.saw:21:15-21:18
+         StmtTypedef t TyCon Int Prov: Explicit at include/syntax.saw:20:15-20:18
          Application
             function: Var return
             args: Tuple
 StmtBind
-   pat: PImplicit
+   pat: PImplicit TyCon String Prov: Explicit at <definition of str_concat>:1:21-1:27
    expr
       Application
          function: Var return
          args
             Application
-               function: Var concat
+               function: Var str_concat
                args
                   String ""
-                  Int 3
+                  String ""
 StmtPopdir
 parser_printer_roundtrip:
 Note: Loading file "include/syntax.saw"
 .pushdir include;
 import "Foo.cry" as Foo (foo);
 import "Bar.cry" hiding (bar);
-123;
-a <- (return) 456;
-let f x = x;
-rec g x =
+(return) 123;
+(a : Int) <- (return) 456;
+let (f : a.6 -> a.6) (x : a.6) = x;
+rec (g : a.10 -> a.10) (x : a.10) =
    x
-and h x =
+and (h : a.10 -> a.10) (x : a.10) =
    (g) x;
 do {
    let {{ b = False }};
-   let c = if true then {{ False }} else {{ True }};
-   let (d, e) = (b, c);
+   let (c : Term) = if true then {{ False }} else {{ True }};
+   let ((d : Term), (e : Term)) = ({{ b }}, c);
    typedef t = Int;
    (return) ();
 };
-(return) ((concat) "x") 3;
+(return) ((str_concat) "x") "y";
 .popdir;
