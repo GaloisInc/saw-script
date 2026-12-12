@@ -391,11 +391,11 @@ readTypedefPure lc tcenv name str =
 --
 readSchemaPattern ::
     SharedContext -> Options ->
-    FilePath -> Ty.TCIncremental -> Set PrimitiveLifecycle -> Text ->
+    FilePath -> Ty.TCIncremental -> Text ->
     IO SchemaPattern
-readSchemaPattern sc _opts fileName tcenv avail str = do
+readSchemaPattern sc _opts fileName tcenv str = do
   pat <- readAnyIO sc fileName str "end-of-line" parseSchemaPattern
-  dispatchTyMsgs sc $ Ty.checkSchemaPattern avail tcenv pat
+  dispatchTyMsgs sc $ Ty.checkSchemaPattern tcenv pat
 
 -- | Read an expression from a string. This is used by the
 --   :type REPL command.
@@ -406,9 +406,9 @@ readSchemaPattern sc _opts fileName tcenv avail str = do
 --
 readExpression ::
     SharedContext -> Options -> PPS.Opts ->
-    FilePath -> Ty.TCIncremental -> Set PrimitiveLifecycle -> Text ->
+    FilePath -> Ty.TCIncremental -> Text ->
     IO (Schema, Expr)
-readExpression sc opts ppopts fileName tcenv avail str = do
+readExpression sc opts ppopts fileName tcenv str = do
   seen <- emptySeenSet
   let incpath = (".", Options.importPath opts)
 
@@ -422,7 +422,7 @@ readExpression sc opts ppopts fileName tcenv avail str = do
 
   -- Throw away the updated type environment because we aren't actually
   -- declaring.
-  (decl', _tcenv') <- dispatchTyMsgs sc $ Ty.checkDecl ppopts avail tcenv decl
+  (decl', _tcenv') <- dispatchTyMsgs sc $ Ty.checkDecl ppopts tcenv decl
 
   let expr' = dDef decl'
       schema = case dType decl' of

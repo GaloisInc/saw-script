@@ -28,6 +28,7 @@ module SAWScript.Typechecker
     , checkSchemaPattern
     , freezeBuiltins
     , browse
+    , browse'
     , getBoundTypenames
     , lookupValue
     ) where
@@ -74,9 +75,22 @@ import SAWScript.Panic (panic)
 ------------------------------------------------------------
 -- Environments and contexts
 
+-- | An annotation that allows attaching extra magic behavior to
+--   variables. We use this to handle @enable_experimental@ and
+--   @enable_deprecated@.
+data Magic = Mundane | EnableExperimental | EnableDeprecated
+
 -- short names for the environment types we use
-type VarEnv = ScopedMap Name (Pos, PrimitiveLifecycle, Rebindable, Schema)
-type TyEnv = ScopedMap Name (PrimitiveLifecycle, NamedType)
+type VarInfo = (Pos, PrimitiveLifecycle, Rebindable, Schema, Magic)
+type VarEnv = ScopedMap Name VarInfo
+type TyInfo = (PrimitiveLifecycle, NamedType)
+type TyEnv = ScopedMap Name TyInfo
+
+-- the versions that `browse` exports
+type ExternalVarInfo = (Pos, PrimitiveLifecycle, Rebindable, Schema)
+type ExternalVarEnv = ScopedMap Name ExternalVarInfo
+--type ExternalTyInfo = TyInfo
+type ExternalTyEnv = TyEnv
 
 -- | The typechecker's operating state, an opaque type that
 --   participates in the incremental typechecking interfaces.
@@ -92,6 +106,9 @@ type TyEnv = ScopedMap Name (PrimitiveLifecycle, NamedType)
 --   unchanged.
 --
 data TCIncremental = TCIncremental {
+    -- | The variable availability (lifecycle set)
+    tciPrimsAvail :: Set PrimitiveLifecycle,
+
     -- | The variable typing environment (variable name to type scheme)
     tciVarEnv :: VarEnv,
 
@@ -109,6 +126,7 @@ data TCIncremental = TCIncremental {
 -- | An initial, completely empty TCIncremental.
 initialTCIncremental :: TCIncremental
 initialTCIncremental = TCIncremental {
+    tciPrimsAvail = defaultAvailable,
     tciVarEnv = ScopedMap.empty,
     tciTyEnv = ScopedMap.empty,
     tciNextTypeIndex = 0,
@@ -134,14 +152,18 @@ instance IsAnnotation TCIncremental where
 
 dumpVarEnv :: VarEnv -> Dump
 dumpVarEnv varenv =
-    let oneEntry (name, (_pos, lc, rb, ty)) =
+    let oneEntry (name, (_pos, lc, rb, ty, magic)) =
             let lc' = Text.pack $ show lc
                 rb' = case rb of
                     ReadOnlyVar -> ""
                     RebindableVar -> " rebindable"
                 ty' = ASTDump.dumpSchema ty
+                magic' = case magic of
+                    Mundane -> ""
+                    EnableExperimental -> " enable_experimental"
+                    EnableDeprecated -> " enable_deprecated"
             in
-            Dump.subelement (name <> " " <> lc' <> rb') ty'
+            Dump.subelement (name <> " " <> lc' <> rb' <> magic') ty'
         oneScope entries =
             Dump.subelements "scope" $ map oneEntry entries
     in
@@ -226,11 +248,11 @@ instance (Ord k, UnifyVars a) => UnifyVars (ScopedMap k a) where
 instance (UnifyVars a) => UnifyVars [a] where
     unifyVars ts = Map.unions $ map unifyVars ts
 
-instance (UnifyVars a) => UnifyVars (PrimitiveLifecycle, a) where
+instance UnifyVars TyInfo where
     unifyVars (_lc, t) = unifyVars t
 
-instance (UnifyVars a) => UnifyVars (Pos, PrimitiveLifecycle, Rebindable, a) where
-    unifyVars (_pos, _lc, _rb, t) = unifyVars t
+instance UnifyVars VarInfo where
+    unifyVars (_pos, _lc, _rb, t, _m) = unifyVars t
 
 instance UnifyVars Type where
     unifyVars t = case t of
@@ -291,11 +313,11 @@ instance (UnifyKinds a) => UnifyKinds [a] where
 instance (UnifyKinds a, UnifyKinds b) => UnifyKinds ((), a, b) where
     unifyKinds' known ((), x, y) info = unifyKinds' known y $ unifyKinds' known x info
 
-instance (UnifyKinds a) => UnifyKinds (PrimitiveLifecycle, a) where
+instance UnifyKinds TyInfo where
     unifyKinds' known (_lc, t) info = unifyKinds' known t info
 
-instance (UnifyKinds a) => UnifyKinds (Pos, PrimitiveLifecycle, Rebindable, a) where
-    unifyKinds' known (_pos, _lc, _rb, t) info = unifyKinds' known t info
+instance UnifyKinds VarInfo where
+    unifyKinds' known (_pos, _lc, _rb, t, _magic) info = unifyKinds' known t info
 
 instance UnifyKinds Type where
     unifyKinds' known t info = case t of
@@ -369,11 +391,11 @@ instance (AppSubst t1, AppSubst t2) => AppSubst (Pos, (Pos, t1, t2)) where
 instance (AppSubst t) => AppSubst (Maybe (Pos, Text), t) where
     appSubst s (mbName, e) = (mbName, appSubst s e)
 
-instance (AppSubst t) => AppSubst (PrimitiveLifecycle, t) where
+instance AppSubst TyInfo where
     appSubst s (lc, x) = (lc, appSubst s x)
 
-instance (AppSubst t) => AppSubst (Pos, PrimitiveLifecycle, Rebindable, t) where
-    appSubst s (pos, lc, rb, x) = (pos, lc, rb, appSubst s x)
+instance AppSubst VarInfo where
+    appSubst s (pos, lc, rb, x, m) = (pos, lc, rb, appSubst s x, m)
 
 instance (Ord k, AppSubst a) => AppSubst (Map k a) where
     appSubst s = fmap (appSubst s)
@@ -598,6 +620,7 @@ cleanForCapture ppopts incr =
           -- We have substituted all unification vars away, so tciSubst
           -- can/should be empty, and we can start over at id 0.
           TCIncremental {
+              tciPrimsAvail = tciPrimsAvail incr,
               tciVarEnv = varenv'',
               tciTyEnv = tyenv'',
               tciNextTypeIndex = 0,
@@ -707,9 +730,6 @@ newtype TI a = TI { unTI :: ReaderT RO (StateT RW Identity) a }
 
 -- | The read-only portion
 data RO = RO {
-    -- | The variable availability (lifecycle set)
-    tiPrimsAvail :: Set PrimitiveLifecycle,
-
     -- | The prettyprinter options
     tiPPOpts :: PPS.Opts
 }
@@ -743,15 +763,14 @@ type PartResult a = ([Message], a)
 --   manifestation of the unhealthy codependent relationship with the
 --   interpreter.
 --
-runTI :: PPS.Opts -> Set PrimitiveLifecycle -> TCIncremental -> TI a ->
+runTI :: PPS.Opts -> TCIncremental -> TI a ->
          FullResult a
-runTI ppopts avail incr m =
+runTI ppopts incr m =
     let rw = RW {
             tiIncremental = incr,
             tiMessages = []
         }
         ro = RO {
-            tiPrimsAvail = avail,
             tiPPOpts = ppopts
         }
         (result, rw') = runState (runReaderT (unTI m) ro) rw
@@ -783,6 +802,11 @@ speculateTI m = do
 ------------------------------------------------------------
 -- TI monad ops
 
+-- | Get the lifecycle availability set
+getAvail :: TI (Set PrimitiveLifecycle)
+getAvail =
+  tciPrimsAvail <$> gets tiIncremental
+
 -- | Get the variable environment
 getVarEnv :: TI VarEnv
 getVarEnv =
@@ -798,6 +822,13 @@ getFullEnv :: TI (VarEnv, TyEnv)
 getFullEnv = do
   incr <- gets tiIncremental
   return (tciVarEnv incr, tciTyEnv incr)
+
+-- | Update the lifecycle availability set
+putAvail :: Set PrimitiveLifecycle -> TI ()
+putAvail avail = do
+  incr <- gets tiIncremental
+  let incr' = incr { tciPrimsAvail = avail }
+  modify (\rw -> rw { tiIncremental = incr' })
 
 -- | Update the variable environment
 putVarEnv :: VarEnv -> TI ()
@@ -907,6 +938,41 @@ recordError pos msg = recordMessage $ Error pos msg
 recordWarning pos msg = recordMessage $ Warning pos msg
 recordComment pos msg = recordMessage $ Comment pos msg
 
+-- | Expand the set of available objects based on the current
+--   lifecycle. This is for checking the bodies of declarations: an
+--   experimental function is allowed to refer to other experimental
+--   functions, or experimental types, even if enable_experimental
+--   hasn't been used. However, it's poor form to have
+--   non-experimental objects refer to experimental ones.
+--
+--   (This could perhaps be refined. It is probably ok for a
+--   nonexperimental function to use experimental functions in its
+--   body, just not to have anything experimental in its interface.)
+--
+--   For the time being this is used only when processing builtins. If
+--   we give the user the ability to declare their own experimental or
+--   deprecated objects, we might want to extend this logic to all
+--   declarations.
+--
+expandAvailability :: PrimitiveLifecycle -> TI a -> TI a
+expandAvailability lc m = do
+    let referentialAvail = Set.fromList $ case lc of
+            Current -> [Current]
+            WarnDeprecated -> [Current, WarnDeprecated]
+            HideDeprecated -> [Current, WarnDeprecated, HideDeprecated]
+            Experimental -> [Current, Experimental]
+    avail <- getAvail
+    putAvail $ Set.union avail referentialAvail
+    result <- m
+    putAvail avail
+    pure result
+
+-- | Add (permanently) to the set of available objects.
+addAvailability :: PrimitiveLifecycle -> TI ()
+addAvailability lc = do
+    avail <- getAvail
+    putAvail $ Set.insert lc avail
+
 
 ------------------------------------------------------------
 -- Instantiation of foralls
@@ -942,9 +1008,8 @@ applyCurrentSubst t = do
 --   refers to something in the typedef collection that's not visible.
 resolveCurrentTypedefs :: Type -> TI Type
 resolveCurrentTypedefs t = do
-    avail <- asks tiPrimsAvail
     s <- getTyEnv
-    return $ Util.substituteTyVars avail s t
+    return $ Util.substituteTyVars s t
 
 -- | Condense functions that return functions to a single function
 --   type with more parameters. The passed-in position is used for
@@ -1985,15 +2050,15 @@ inferField (n,e) = do
     return ((n, e'), (n, t))
 
 -- | Add x with type ty to the environment.
-addVar :: Name -> Pos -> PrimitiveLifecycle -> Rebindable -> Schema -> TI ()
-addVar x pos lc rb ty = do
+addVar :: Name -> Pos -> PrimitiveLifecycle -> Rebindable -> Schema -> Magic -> TI ()
+addVar x pos lc rb ty magic = do
     env <- getVarEnv
-    let env' = ScopedMap.insert x (pos, lc, rb, ty) env
+    let env' = ScopedMap.insert x (pos, lc, rb, ty, magic) env
     putVarEnv env'
 
 -- | Add xs with type tys to the environment.
 addVars :: Rebindable -> [(Name, Pos, Schema)] -> TI ()
-addVars rb bindings = mapM_ (\(x, pos, ty) -> addVar x pos Current rb ty) bindings
+addVars rb bindings = mapM_ (\(x, pos, ty) -> addVar x pos Current rb ty Mundane) bindings
 
 -- | Add all the vars in a pattern to the environment.
 --
@@ -2061,13 +2126,13 @@ addAbstractTyVars vars = do
 inferVar :: Pos -> Text -> TI Type
 inferVar pos x = do
     let x' = PP.dquotes (PP.pretty x)
-    avail <- asks tiPrimsAvail
+    avail <- getAvail
     env <- getVarEnv
     case ScopedMap.lookup x env of
         Nothing -> do
             recordError pos $ "Unbound variable:" <+> x'
             makeErrorTyVar pos
-        Just (_prevpos, lc, _rebindable, Forall as t)
+        Just (_prevpos, lc, _rebindable, Forall as t, magic)
           | Set.member lc avail -> do
               when (Util.isDeprecated lc) $
                   case t of
@@ -2076,10 +2141,15 @@ inferVar pos x = do
                   _ ->
                       recordWarning pos $ "Value is deprecated:" <+> x'
 
+              case magic of
+                  Mundane -> pure ()
+                  EnableExperimental -> addAvailability Experimental
+                  EnableDeprecated -> addAvailability HideDeprecated
+
               -- instantiate the quantifier bindings and
               -- substitute the fresh tyvars
               substs <- instantiateForalls x as
-              pure $ Util.substituteTyVars' avail substs t
+              pure $ Util.substituteTyVars' substs t
           | otherwise -> do
               recordError pos $ "Inaccessible variable:" <+> x'
               let how = if lc == HideDeprecated then "deprecated"
@@ -2688,13 +2758,13 @@ inferPattern rebindable pat = do
             env <- getVarEnv
             case ScopedMap.lookup x env of
                 Nothing -> pure ()
-                Just (prevpos, lc, prevrb, tyscheme) -> case rebindable of
+                Just (prevpos, lc, prevrb, tyscheme, _magic) -> case rebindable of
                     RebindableVar -> do
                         let croak msg =
                               recordError xpos $ "Cannot rebind" <+>
                                                  PP.pretty x <>
                                                  ":" <+> msg
-                        avail <- asks tiPrimsAvail
+                        avail <- getAvail
                         when (not $ Set.member lc avail) $
                             croak "A previous binding exists but is hidden"
                         oldt <- case tyscheme of
@@ -2754,9 +2824,8 @@ checkPattern rebindable t pat = do
 -- refers to something not visible in the environment.
 addTypedef :: Name -> Type -> PrimitiveLifecycle -> TI ()
 addTypedef a ty lc = do
-    avail <- asks tiPrimsAvail
     env <- getTyEnv
-    let ty' = Util.substituteTyVars avail env ty
+    let ty' = Util.substituteTyVars env ty
         env' = ScopedMap.insert a (lc, ConcreteType ty') env
     putTyEnv env'
 
@@ -2965,7 +3034,7 @@ inferStmt atSyntacticTopLevel blockprov ctx s =
                     -- enable_experimental or enable_deprecated must
                     -- be blocked.
                     let a' = PP.pretty a
-                    avail <- asks tiPrimsAvail
+                    avail <- getAvail
                     let addendum =
                           if Set.member lc avail then ""
                           else " (which is not currently visible)"
@@ -3420,7 +3489,7 @@ checkType kindExpected0 ty0 = do
                     lc = WarnDeprecated
                     kindFound = kindStarToStar
 
-                avail <- lift $ asks tiPrimsAvail
+                avail <- lift getAvail
                 if Set.member lc avail then do
                     recordWarning' pos $ "Type is deprecated:" <+> x
                     checkKind prov kindFound
@@ -3435,7 +3504,7 @@ checkType kindExpected0 ty0 = do
                     throwError pos
 
             TyVar prov x -> do
-                avail <- lift $ asks tiPrimsAvail
+                avail <- lift getAvail
                 tyenv <- lift $ getTyEnv
                 case ScopedMap.lookup x tyenv of
                     Nothing -> do
@@ -3520,12 +3589,11 @@ data StmtContext = InTopLevel | InProofScript
 --
 checkStmt ::
       PPS.Opts ->
-      Set PrimitiveLifecycle ->
       TCIncremental ->
       StmtContext ->
       Stmt ->
       FullResult Stmt
-checkStmt ppopts avail incr ctx stmt =
+checkStmt ppopts incr ctx stmt =
     -- XXX: we shouldn't need this position here.
     --
     -- The position is used as the position associated with the
@@ -3555,19 +3623,18 @@ checkStmt ppopts avail incr ctx stmt =
             InTopLevel -> TyCon prov TopLevel
             InProofScript -> TyCon prov ProofScript
     in
-    runTI ppopts avail incr (inferSingleStmt prov ctxtype stmt)
+    runTI ppopts incr (inferSingleStmt prov ctxtype stmt)
 
 -- | Check a single declaration. (This is an external interface.)
 --
 --   The third argument is the starting environment to use.
 checkDecl ::
       PPS.Opts ->
-      Set PrimitiveLifecycle ->
       TCIncremental ->
       Decl ->
       FullResult Decl
-checkDecl ppopts avail incr decl =
-    runTI ppopts avail incr (inferDecl ReadOnlyVar decl)
+checkDecl ppopts incr decl =
+    runTI ppopts incr (inferDecl ReadOnlyVar decl)
 
 -- | Check a found type (first `Schema` argument) against an expected
 --   type (second `Schema` argument) and return True if they can be
@@ -3580,18 +3647,17 @@ checkDecl ppopts avail incr decl =
 --   (This is an external interface.)
 typesMatch ::
       PPS.Opts ->
-      Set PrimitiveLifecycle ->
       TCIncremental ->
       Text ->
       Schema ->
       Schema ->
       Bool
-typesMatch ppopts avail incr name schema'found schema'expected =
+typesMatch ppopts incr name schema'found schema'expected =
   let unpack (Forall as ty) = do
         -- Generate unification vars for all the forall-bindings
         substs <- instantiateForalls name as
         -- Substitute them into the type
-        let ty' = Util.substituteTyVars' avail substs ty
+        let ty' = Util.substituteTyVars' substs ty
         return ty'
       match = do
         -- Unpack the schemas and check if they match
@@ -3599,7 +3665,7 @@ typesMatch ppopts avail incr name schema'found schema'expected =
         ty'expected <- unpack schema'expected
         matches (Pos.getPos ty'found) ty'found ty'expected
   in
-  let (_msgs, (b, _incr')) = runTI ppopts avail incr match in
+  let (_msgs, (b, _incr')) = runTI ppopts incr match in
   -- return match success/failure
   b
 
@@ -3656,7 +3722,7 @@ checkBuiltin ppopts lc incr fnName schema = do
           -- Generate unification vars for all the forall-bindings
           substs <- instantiateForalls fnName tyvars
           -- Substitute them into the type
-          let ty' = Util.substituteTyVars' everythingAvailable substs ty
+          let ty' = Util.substituteTyVars' substs ty
           -- The only way checking can return an updated type is if
           -- there's also an error, so discard the type
           --
@@ -3682,17 +3748,20 @@ checkBuiltin ppopts lc incr fnName schema = do
               recordError pos $ "Redefinition of symbol" <+> PP.pretty fnName <+>
                                 "in builtin table!"
 
-          addVar fnName pos lc ReadOnlyVar schema
+          -- Tag certain builtins with magic extra behavior by name.
+          -- Tagging them here makes sure only the builtin is so affected
+          -- and not any random user variable with the same name.
+          -- XXX: this is kind of gross in some ways and maybe the info
+          -- should be passed in from the builtins table instead...
+          let magic = case fnName of
+                "enable_experimental" -> EnableExperimental
+                "enable_deprecated" -> EnableDeprecated
+                _ -> Mundane
+
+          addVar fnName pos lc ReadOnlyVar schema magic
           pure schema
 
-    -- The set of lifecycle states we can refer to is a function of the
-    -- lifecycle state we're declaring in.
-    let avail = Set.fromList $ case lc of
-          Current -> [Current]
-          WarnDeprecated -> [Current, WarnDeprecated]
-          HideDeprecated -> [Current, WarnDeprecated, HideDeprecated, Experimental]
-          Experimental -> [Current, Experimental]
-    runTI ppopts avail incr check
+    runTI ppopts incr $ expandAvailability lc check
 
 -- | Check a typedef, and add it to the environment. Used when
 --   constructing the builtin types table. (This is an external
@@ -3739,12 +3808,7 @@ checkTypedef ppopts lc incr name schema = do
                   let name' = PP.pretty name
                   recordError pos $ "Redefinition of type" <+> name'
 
-    let avail = Set.fromList $ case lc of
-            Current -> [Current]
-            WarnDeprecated -> [Current, WarnDeprecated]
-            HideDeprecated -> [Current, WarnDeprecated, HideDeprecated]
-            Experimental -> [Current, Experimental]
-    runTI ppopts avail incr check
+    runTI ppopts incr $ expandAvailability lc check
 
 -- | Add an abstract type to the environment, as used when constructing
 --   the builtin types table. (This is an external interface.)
@@ -3772,11 +3836,10 @@ addAbstractType name lc kind incr =
 --   Otherwise read-only, so does not return a new TCIncremental.
 --
 checkSchemaPattern ::
-      Set PrimitiveLifecycle ->
       TCIncremental ->
       SchemaPattern ->
       PartResult SchemaPattern
-checkSchemaPattern _avail _incr pat =
+checkSchemaPattern _incr pat =
     -- For the time being, do nothing -- we specifically don't want it
     -- to reject unbound/free type variables (see Search.hs for a
     -- discussion of why) or underapplied type constructors, so the
@@ -3790,6 +3853,17 @@ checkSchemaPattern _avail _incr pat =
     -- knowledge of its internals private here even though for now
     -- it's a nop.
     --
+    -- Note that because schema patterns are used for (only) :search,
+    -- and type names not recognized are treated as free type
+    -- variables, we want to recognize all type names in the user's
+    -- pattern regardless of whether they're officially hidden. It's
+    -- definitely confusing to search for a hidden type and retrieve
+    -- all kinds of unrelated stuff because it was treated as a match
+    -- variable instead. If we make this code do anything that
+    -- actually looks in the current environment, we want to make sure
+    -- to extend the current availability set to make everything
+    -- visible.
+
     ([], pat)
 
 -- | Do an extra push on the environment that we don't intend to ever
@@ -3824,11 +3898,30 @@ freezeBuiltins incr =
 -- | Return the contents of the environment in an interrogable form
 --   for user-facing use like :env.
 --
---   For now, we'll just return the internal maps. FUTURE: we could
---   filter by visibility here instead. Also FUTURE: this is the
---   place to do it if we want to do something special with loose
---   unresolved unification vars so they print more helpfully in
---   the REPL commands.
+--   Variant version that doesn't filter by visibility.
+browse' ::
+    TCIncremental ->
+    (Set PrimitiveLifecycle, ExternalVarEnv, ExternalTyEnv)
+browse' incr =
+    let avail =
+            tciPrimsAvail incr
+        varenv =
+            let prune (pos, lc, rb, ty, _magic) = (pos, lc, rb, ty) in
+            ScopedMap.map prune $ tciVarEnv incr
+        tyenv =
+            tciTyEnv incr
+    in
+    (avail, varenv, tyenv)
+
+-- | Return the contents of the environment in an interrogable form
+--   for user-facing use like :env.
+--
+--   For now, we'll return the internal maps, but drop the "magic"
+--   field from the variable environment.
+--
+--   FUTURE: this is the place to do it if we want to do something
+--   special with loose unresolved unification vars so they print more
+--   helpfully in the REPL commands.
 --
 --   `browse` is, specifically, used by:
 --
@@ -3838,9 +3931,18 @@ freezeBuiltins incr =
 --
 browse ::
     TCIncremental ->
-    (VarEnv, TyEnv)
+    (ExternalVarEnv, ExternalTyEnv)
 browse incr =
-    (tciVarEnv incr, tciTyEnv incr)
+    let (avail, varenv, tyenv) = browse' incr in
+    let varenv' =
+          let keep (_pos, lc, _rb, _ty) = Set.member lc avail in
+          ScopedMap.filter keep varenv
+    in
+    let tyenv' =
+          let keep (lc, _nt) = Set.member lc avail in
+          ScopedMap.filter keep tyenv
+    in
+    (varenv', tyenv')
 
 -- | Get all the type names (both typedefs and abstract types) in scope.
 --
@@ -3858,9 +3960,11 @@ getBoundTypenames incr = ScopedMap.allKeysSet $ tciTyEnv incr
 lookupValue ::
     Text ->
     TCIncremental ->
-    Maybe (Pos, PrimitiveLifecycle, Rebindable, Schema)
+    Maybe ExternalVarInfo
 lookupValue x incr =
-    ScopedMap.lookup x $ tciVarEnv incr
+    case ScopedMap.lookup x $ tciVarEnv incr of
+        Nothing -> Nothing
+        Just (pos, lc, rb, ty, _magic) -> Just (pos, lc, rb, ty)
 
 
 {-

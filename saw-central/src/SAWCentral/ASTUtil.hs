@@ -18,16 +18,12 @@ module SAWCentral.ASTUtil (
     isDeprecated
  ) where
 
-import qualified Data.Text as Text
-import Data.Set (Set)
-import qualified Data.Set as Set
 import Data.Map (Map)
 import qualified Data.Map as Map
 
 import qualified SAWSupport.ScopedMap as ScopedMap
 import SAWSupport.ScopedMap (ScopedMap)
 
-import SAWCentral.Panic
 import SAWCentral.Position
 import SAWCentral.AST
 
@@ -125,50 +121,43 @@ instance NamedTyVars Schema where
 class SubstituteTyVars t where
   -- | @substituteTyVars m x@ applies the (scoped) map @m@ to type variables in @x@.
   substituteTyVars ::
-      Set PrimitiveLifecycle ->
       ScopedMap Name (PrimitiveLifecycle, NamedType) ->
       t -> t
 
 instance (SubstituteTyVars a) => SubstituteTyVars (Maybe a) where
-  substituteTyVars avail tyenv = fmap (substituteTyVars avail tyenv)
+  substituteTyVars tyenv = fmap (substituteTyVars tyenv)
 
 instance (SubstituteTyVars a) => SubstituteTyVars [a] where
-  substituteTyVars avail tyenv = map (substituteTyVars avail tyenv)
+  substituteTyVars tyenv = map (substituteTyVars tyenv)
 
 instance (SubstituteTyVars a) => SubstituteTyVars (Map k a) where
-  substituteTyVars avail tyenv m = Map.map (substituteTyVars avail tyenv) m
+  substituteTyVars tyenv m = Map.map (substituteTyVars tyenv) m
 
 instance (SubstituteTyVars a) => SubstituteTyVars (pos, a) where
-  substituteTyVars avail tyenv (pos, x) = (pos, substituteTyVars avail tyenv x)
+  substituteTyVars tyenv (pos, x) = (pos, substituteTyVars tyenv x)
 
 instance SubstituteTyVars Type where
-  substituteTyVars avail tyenv ty = case ty of
+  substituteTyVars tyenv ty = case ty of
     TyCon pos tc        -> TyCon pos tc
-    TyArray pos t1      -> TyArray pos (substituteTyVars avail tyenv t1)
-    TyTuple pos ts      -> TyTuple pos (substituteTyVars avail tyenv ts)
-    TyRecord pos fs     -> TyRecord pos (fmap (substituteTyVars avail tyenv) fs)
+    TyArray pos t1      -> TyArray pos (substituteTyVars tyenv t1)
+    TyTuple pos ts      -> TyTuple pos (substituteTyVars tyenv ts)
+    TyRecord pos fs     -> TyRecord pos (fmap (substituteTyVars tyenv) fs)
     TyFunc pos nameinfo params namedParams ret ->
-        let params' = substituteTyVars avail tyenv params
-            namedParams' = substituteTyVars avail tyenv namedParams
-            ret' = substituteTyVars avail tyenv ret
+        let params' = substituteTyVars tyenv params
+            namedParams' = substituteTyVars tyenv namedParams
+            ret' = substituteTyVars tyenv ret
         in
         TyFunc pos nameinfo params' namedParams' ret'
     TyVar _ n           ->
         case ScopedMap.lookup n tyenv of
             Nothing -> ty
-            Just (lc, expansion) ->
-                if not (Set.member lc avail) then
-                    panic "substituteTyVars" [
-                        "Found reference to non-visible typedef: " <> n,
-                        "Lifecycle setting: " <> Text.pack (show lc)
-                    ]
-                else case expansion of
-                    AbstractType _kind  -> ty
-                    ConcreteType ty' -> ty'
+            Just (_lc, expansion) -> case expansion of
+                AbstractType _kind  -> ty
+                ConcreteType ty' -> ty'
     TyUnifyVar _ _      -> ty
     TyApply pos m arg ->
-        let m' = substituteTyVars avail tyenv m
-            arg' = substituteTyVars avail tyenv arg
+        let m' = substituteTyVars tyenv m
+            arg' = substituteTyVars tyenv arg
         in
         TyApply pos m' arg'
 
@@ -182,50 +171,43 @@ instance SubstituteTyVars Type where
 class SubstituteTyVars' t where
   -- | @substituteTyVars' m x@ applies the (ordinary) map @m@ to type variables in @x@.
   substituteTyVars' ::
-      Set PrimitiveLifecycle ->
       Map Name (PrimitiveLifecycle, NamedType) ->
       t -> t
 
 instance (SubstituteTyVars' a) => SubstituteTyVars' (Maybe a) where
-  substituteTyVars' avail tyenv = fmap (substituteTyVars' avail tyenv)
+  substituteTyVars' tyenv = fmap (substituteTyVars' tyenv)
 
 instance (SubstituteTyVars' a) => SubstituteTyVars' [a] where
-  substituteTyVars' avail tyenv = map (substituteTyVars' avail tyenv)
+  substituteTyVars' tyenv = map (substituteTyVars' tyenv)
 
 instance (SubstituteTyVars' a) => SubstituteTyVars' (Map k a) where
-  substituteTyVars' avail tyenv m = Map.map (substituteTyVars' avail tyenv) m
+  substituteTyVars' tyenv m = Map.map (substituteTyVars' tyenv) m
 
 instance (SubstituteTyVars' a) => SubstituteTyVars' (pos, a) where
-  substituteTyVars' avail tyenv (pos, x) = (pos, substituteTyVars' avail tyenv x)
+  substituteTyVars' tyenv (pos, x) = (pos, substituteTyVars' tyenv x)
 
 instance SubstituteTyVars' Type where
-  substituteTyVars' avail tyenv ty = case ty of
+  substituteTyVars' tyenv ty = case ty of
     TyCon pos tc        -> TyCon pos tc
-    TyArray pos t1      -> TyArray pos (substituteTyVars' avail tyenv t1)
-    TyTuple pos ts      -> TyTuple pos (substituteTyVars' avail tyenv ts)
-    TyRecord pos fs     -> TyRecord pos (fmap (substituteTyVars' avail tyenv) fs)
+    TyArray pos t1      -> TyArray pos (substituteTyVars' tyenv t1)
+    TyTuple pos ts      -> TyTuple pos (substituteTyVars' tyenv ts)
+    TyRecord pos fs     -> TyRecord pos (fmap (substituteTyVars' tyenv) fs)
     TyFunc pos nameinfo params namedParams ret ->
-        let params' = substituteTyVars' avail tyenv params
-            namedParams' = substituteTyVars' avail tyenv namedParams
-            ret' = substituteTyVars' avail tyenv ret
+        let params' = substituteTyVars' tyenv params
+            namedParams' = substituteTyVars' tyenv namedParams
+            ret' = substituteTyVars' tyenv ret
         in
         TyFunc pos nameinfo params' namedParams' ret'
     TyVar _ n           ->
         case Map.lookup n tyenv of
             Nothing -> ty
-            Just (lc, expansion) ->
-                if not (Set.member lc avail) then
-                    panic "substituteTyVars'" [
-                        "Found reference to non-visible typedef: " <> n,
-                        "Lifecycle setting: " <> Text.pack (show lc)
-                    ]
-                else case expansion of
-                    AbstractType _kind -> ty
-                    ConcreteType ty' -> ty'
+            Just (_lc, expansion) -> case expansion of
+                AbstractType _kind -> ty
+                ConcreteType ty' -> ty'
     TyUnifyVar _ _      -> ty
     TyApply pos m arg ->
-        let m' = substituteTyVars' avail tyenv m
-            arg' = substituteTyVars' avail tyenv arg
+        let m' = substituteTyVars' tyenv m
+            arg' = substituteTyVars' tyenv arg
         in
         TyApply pos m' arg'
 

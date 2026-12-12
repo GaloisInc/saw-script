@@ -81,7 +81,7 @@ import qualified SAWCentral.Trace as Trace
 import qualified SAWCentral.Position as SS
 import qualified SAWCentral.AST as SS
 import qualified SAWCentral.ASTDump as ASTDump
-import SAWCentral.AST (Import(..), PrimitiveLifecycle(..), defaultAvailable)
+import SAWCentral.AST (Import(..), PrimitiveLifecycle(..))
 import SAWCentral.Bisimulation
 import SAWCentral.Builtins
 import qualified SAWScript.Loader as Loader
@@ -861,29 +861,20 @@ applyValues pos funinfo fun args =
 -- | Look up a variable in the environment.
 lookupVar :: SS.Name -> TopLevel Value
 lookupVar x = do
-    avail <- gets rwPrimsAvail
     Environ varenv _cryenv <- gets rwEnviron
     rbenv <- gets rwRebindables
-    let info = case ScopedMap.lookup x varenv of
-            Nothing ->
-                -- Try the rebindable environment
-                case Map.lookup x rbenv of
-                    Nothing -> Nothing
-                    Just (_defpos, v) -> Just (Current, v)
-            Just (_defpos, lc, v, _doc) -> Just (lc, v)
-    case info of
+    case ScopedMap.lookup x varenv of
+        Just (_defpos, v, _doc) -> pure v
         Nothing ->
-            -- This should be rejected by the typechecker; panic
-            panic "interpretExpr" [
-                "Read of unknown variable " <> x
-            ]
-        Just (lc, v) -> do
-            unless (Set.member lc avail) $
-                -- This case is also rejected by the typechecker
-                panic "interpretExpr" [
-                     "Read of inaccessible variable " <> x
-                ]
-            pure v
+            -- Try the rebindable environment
+            case Map.lookup x rbenv of
+                Just (_defpos, v) -> pure v
+                Nothing ->
+                    -- Not found at all. This should be rejected by
+                    -- the typechecker; panic.
+                    panic "interpretExpr" [
+                        "Read of unknown variable " <> x
+                    ]
 
 -- Eval an expression.
 --
@@ -960,8 +951,6 @@ interpretExpr expr =
                 Nothing -> panic "interpretExpr" ["subshell missing type env"]
                 Just env -> env
           let x = "subshell"
-          -- Look it up in the environment to check if it's available
-          _v <- lookupVar x
           -- Look up the type (of subshell itself) in the typing environment
           -- to avoid hardcoding it. (This is used only to feed toValue)
           let ty' = case Ty.lookupValue x tcenv of
@@ -983,8 +972,6 @@ interpretExpr expr =
                 Nothing -> panic "interpretExpr" ["proof_subshell missing type env"]
                 Just env -> env
           let x = "proof_subshell"
-          -- Look it up in the environment to check if it's available
-          _v <- lookupVar x
           -- Look up the type (of subshell itself) in the typing environment
           -- to avoid hardcoding it. (This is used only to feed toValue)
           let ty' = case Ty.lookupValue x tcenv of
@@ -1398,7 +1385,6 @@ interpretTopStmt :: (InterpreterMonad m, ?rcx :: RunCtx) =>
   SS.Stmt ->
   m TCIncremental
 interpretTopStmt printBinds replTypingHacks tcenv stmt = do
-  avail <- liftTopLevel $ gets rwPrimsAvail
   ctx <- getMonadContext
 
   -- XXX shouldn't be typechecking one statement at a time
@@ -1406,7 +1392,7 @@ interpretTopStmt printBinds replTypingHacks tcenv stmt = do
       ppopts <- liftTopLevel $ getPPOpts
       let typingResults =
             if replTypingHacks then
-                let (msgs, result) = checkStmt ppopts avail tcenv ctx stmt in
+                let (msgs, result) = checkStmt ppopts tcenv ctx stmt in
                 let isError msg = case msg of
                         Ty.Error{} -> True
                         _ -> False
@@ -1424,7 +1410,7 @@ interpretTopStmt printBinds replTypingHacks tcenv stmt = do
                                 rstmt = SS.StmtBind spos (SS.PImplicit wpos wty) e'
                             in
                             let (msgs', result') =
-                                  checkStmt ppopts avail tcenv ctx rstmt
+                                  checkStmt ppopts tcenv ctx rstmt
                             in
                             if any isError msgs' then
                                 -- did not work, use original messages
@@ -1438,7 +1424,7 @@ interpretTopStmt printBinds replTypingHacks tcenv stmt = do
                 else
                     (msgs, result)
             else
-                checkStmt ppopts avail tcenv ctx stmt
+                checkStmt ppopts tcenv ctx stmt
       processTypeCheck typingResults
 
   case stmt' of
@@ -1630,7 +1616,6 @@ interpretFile tlhook pshook tcenv0 file runMain =
 -- | Evaluate the value called 'main' from the current environment.
 interpretMain :: (?rcx :: RunCtx) => TCIncremental -> TopLevel ()
 interpretMain tcenv = do
-  avail <- gets rwPrimsAvail
   Environ varenv _cryenv <- gets rwEnviron
   rbenv <- gets rwRebindables
   let pos = SS.PosInternal "call-to-main"
@@ -1644,18 +1629,18 @@ interpretMain tcenv = do
       tyMonadic = SS.tApply prov (SS.tTopLevel prov) tyRet
       tyExpected = SS.Forall [(SS.SchemaNameExplicit pos, "a")] tyMonadic
   let main = case ScopedMap.lookup "main" varenv of
-          Just (_defpos, lc, v, _doc) -> Just (lc, v)
+          Just (_defpos, v, _doc) -> Just v
           -- Having main be rebindable doesn't make much sense, but
           -- it's easier to have this code than to spend time
           -- explaining that it's not allowed.
           Nothing -> case Map.lookup "main" rbenv of
               Nothing -> Nothing
-              Just (_defpos, v) -> Just (Current, v)
+              Just (_defpos, v) -> Just v
   case main of
     Nothing ->
       -- Don't fail or complain if there's no main.
       return ()
-    Just (Current, v) -> do
+    Just v -> do
       tyFound <- case Ty.lookupValue "main" tcenv of
             Nothing -> do
                 sc <- getSharedContext
@@ -1669,7 +1654,7 @@ interpretMain tcenv = do
         SS.Forall _ (SS.TyApply _ _ _) -> do
             -- It looks like a monadic value, so check more carefully.
             ppopts <- getPPOpts
-            case typesMatch ppopts avail tcenv "main" tyFound tyExpected of
+            case typesMatch ppopts tcenv "main" tyFound tyExpected of
               False ->
                   -- While we accept any TopLevel a, don't encourage people
                   -- to do that.
@@ -1682,15 +1667,6 @@ interpretMain tcenv = do
             -- If the type is something entirely random, like a Term or a
             -- String or something, just ignore it.
             return ()
-    Just (lc, _v) ->
-      -- There is no way for things other than primitives to get marked
-      -- experimental or deprecated, so this isn't possible. If we allow
-      -- users to deprecate their own functions in the future, change
-      -- this message to an actual error that says something snarky :-)
-      panic "Interpreter" [
-          "Unexpected lifecycle state " <> Text.pack (show lc) <> " for main"
-      ]
-
 
 -- | Set up the interpreter. Used by the REPL.
 buildTopLevelEnv :: Options
@@ -1742,7 +1718,6 @@ buildTopLevelEnv opts scriptArgv tlhook pshook = do
                    , rwSolverCache = mb_cache
                    , rwTheoremDB = emptyTheoremDB
                    , rwJVMTrans   = jvmTrans
-                   , rwPrimsAvail = defaultAvailable
                    , rwSMTArrayMemoryModel = False
                    , rwCrucibleAssertThenAssume = False
                    , rwProfilingFile = Nothing
@@ -2760,12 +2735,15 @@ instance FromValue Yo.YosysTheorem where
 ------------------------------------------------------------
 -- Primitives
 
-add_primitives :: PrimitiveLifecycle -> BuiltinContext -> Options -> TopLevel ()
-add_primitives lc _bic _opts = do
-  rw <- getTopLevelRW
-  putTopLevelRW rw {
-    rwPrimsAvail = Set.insert lc (rwPrimsAvail rw)
-  }
+-- | Enable one of the lifecycle states that's disabled by default.
+--
+--   This doesn't actually do anything any more; lifecycle states are
+--   handled entirely in the typechecker. However, the builtins need
+--   to remain in the builtins table as nops.
+--
+add_primitives :: PrimitiveLifecycle -> TopLevel ()
+add_primitives _lc =
+  pure ()
 
 -- The subshell command.
 --
@@ -3826,12 +3804,12 @@ rawprimitives =
     ]
 
   , prim "enable_experimental" "TopLevel ()"
-    (bicVal (add_primitives Experimental))
+    (pureVal (add_primitives Experimental))
     Current
     [ "Enable the use of experimental commands." ]
 
   , prim "enable_deprecated"   "TopLevel ()"
-    (bicVal (add_primitives HideDeprecated))
+    (pureVal (add_primitives HideDeprecated))
     Current
     [ "Enable the use of deprecated commands. When commands are first"
     , "deprecated they generate warnings. At a later stage they become"
@@ -8747,7 +8725,7 @@ primValueEnv ::
    Options ->
    BuiltinContext ->
    TCIncremental ->   
-   (Map SS.Name (SS.Pos, PrimitiveLifecycle, Value, Maybe [Text]),
+   (Map SS.Name (SS.Pos, Value, Maybe [Text]),
     TCIncremental)
 primValueEnv opts bic tcenv = (varenv, tcenv')
   where
@@ -8779,8 +8757,7 @@ primValueEnv opts bic tcenv = (varenv, tcenv')
           header <> tag p <> name n p <> primitiveDoc p
       extract n p =
           let pos = SS.PosInternal "<<builtin>>" in
-          (pos, primitiveLife p,
-           (primitiveFn p) opts bic, Just $ doc n p)
+          (pos, (primitiveFn p) opts bic, Just $ doc n p)
 
 primEnviron :: (?rcx :: RunCtx) => Options -> BuiltinContext -> CEnv.CryptolEnv -> (Environ, TCIncremental)
 primEnviron opts bic cenv =

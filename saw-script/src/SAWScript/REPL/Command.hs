@@ -54,7 +54,7 @@ import qualified SAWSupport.Trie as Trie
 import SAWSupport.Trie (Trie)
 
 import qualified SAWCentral.AST as SS (Name, Schema)
-import SAWCentral.AST (PrimitiveLifecycle(..), everythingAvailable, ppSchema, prettySchema, prettyNamedType)
+import SAWCentral.AST (PrimitiveLifecycle(..), ppSchema, prettySchema, prettyNamedType)
 import SAWCentral.Value (Environ(..), TopLevelRO(..), TopLevelRW(..))
 
 import SAWScript.Panic (panic)
@@ -133,9 +133,9 @@ helpCmd cmd
        -- the rebindables.
        let Environ varenv _cryenvs = rwEnviron rw
        case ScopedMap.lookup cmd varenv of
-         Just (_pos, _lc, _v, Just doc) ->
+         Just (_pos, _v, Just doc) ->
            liftIO $ mapM_ TextIO.putStrLn doc
-         Just (_pos, _lc, _v, Nothing) -> do
+         Just (_pos, _v, Nothing) -> do
            liftIO $ putStrLn $ "// No documentation is available."
            typeOfCmd cmd
          Nothing ->
@@ -165,16 +165,6 @@ searchCmd str
      -- against the lifecycle, to allow doing stuff like searching
      -- for deprecated functions that take Terms.
 
-     -- Always search the entire environment and recognize all type
-     -- names in the user's pattern, regardless of whether
-     -- enable_experimental or enable_deprecated is in effect. It is
-     -- definitely confusing to search for a hidden type and have
-     -- search treat that as a free type variable and match all kinds
-     -- of things you didn't intend. It is also better to retrieve
-     -- invisible/deprecated items and report their existence than to
-     -- hide them from the search.
-     let avail = everythingAvailable
-
      tcenv <- getTCIncremental
      ro <- getTopLevelRO
      rw <- getTopLevelRW
@@ -182,10 +172,13 @@ searchCmd str
      let sc = rwSharedContext rw
      let opts = roOptions ro
      pat <- liftIO $
-         Loader.readSchemaPattern sc opts replFileName tcenv avail str
+         Loader.readSchemaPattern sc opts replFileName tcenv str
 
-     let primsAvail = rwPrimsAvail rw
-     let (varenv, _tyenv) = Ty.browse tcenv
+     -- We always search the entire environment, regardless of whether
+     -- enable_experimental or enable_deprecated is in effect, and
+     -- report hidden matches. We only use the availability set to
+     -- decide whether the matches we find are hidden or not.
+     let (primsAvail, varenv, _tyenv) = Ty.browse' tcenv
 
      let search = compileSearchPattern tcenv pat
          check (_pos, lc, _rb, ty) =
@@ -314,9 +307,8 @@ typeOfCmd str
      ppopts <- getPPOpts
      let sc = rwSharedContext rw
          opts = roOptions ro
-         avail = rwPrimsAvail rw
      (schema, _expr) <- liftIO $
-         Loader.readExpression sc opts ppopts replFileName tcenv avail str
+         Loader.readExpression sc opts ppopts replFileName tcenv str
      liftIO $ TextIO.putStrLn $ ppSchema ppopts schema
 
 

@@ -213,7 +213,6 @@ import Control.Monad.Trans.Class (MonadTrans(lift))
 import Data.List.Extra ( dropEnd )
 import qualified Data.Map as Map
 import Data.Map ( Map )
-import Data.Set ( Set )
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Parameterized.Some
@@ -952,11 +951,9 @@ evaluateTypedTerm sc (TypedTerm tp _) = do
 
 -- | The variable environment: a map from variable names to:
 --      - the definition position
---      - the lifecycle setting (experimental/current/deprecated/etc)
 --      - the value
 --      - the help text if any
-type VarEnv = ScopedMap SS.Name (SS.Pos, SS.PrimitiveLifecycle,
-                                 Value, Maybe [Text])
+type VarEnv = ScopedMap SS.Name (SS.Pos, Value, Maybe [Text])
 
 -- | Type for the ordinary interpreter environment.
 --
@@ -1114,7 +1111,6 @@ data TopLevelRW =
   -- , rwCrucibleLLVMCtx :: Crucible.LLVMContext
   , rwJVMTrans :: CJ.JVMContext
   -- ^ crucible-jvm: Handles and info for classes that have already been translated
-  , rwPrimsAvail :: Set SS.PrimitiveLifecycle
   , rwSMTArrayMemoryModel :: Bool
   , rwCrucibleAssertThenAssume :: Bool
   , rwProfilingFile :: Maybe FilePath
@@ -1458,7 +1454,7 @@ extendEnv pos name rb doc v = do
              -- ever after. We ought to remove it from rbenv; however, it's
              -- not easy to know here whether we're at the top level or not.
              -- FUTURE: maybe this will become easier in the long run.
-             let ve' = ScopedMap.insert name (pos, SS.Current, v, doc) varenv in
+             let ve' = ScopedMap.insert name (pos, v, doc) varenv in
              (ve', rbenv)
            SS.RebindableVar ->
              -- The typechecker restricts this to happen only at the
@@ -1539,7 +1535,7 @@ extendEnvMulti bindings = do
                              "Source position: " <> ppPosition pos
                          ]
              in
-             ScopedMap.insert name (pos, SS.Current, v'', doc) tmpenv
+             ScopedMap.insert name (pos, v'', doc) tmpenv
          varenv' = foldr insert varenv bindings
          environ' = Environ varenv' cryenv
 

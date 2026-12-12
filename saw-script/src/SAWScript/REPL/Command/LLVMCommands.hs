@@ -102,7 +102,7 @@ getModule nm = do
 
       let varEnv = eVarEnv environ
       case ScopedMap.lookup nm varEnv of
-        Just (_pos, _life, val, _help) ->
+        Just (_pos, val, _help) ->
           do case val of
                VLLVMModule someCMSMod -> return $ Right
                                          $ viewSome CMSLLVM.modAST someCMSMod
