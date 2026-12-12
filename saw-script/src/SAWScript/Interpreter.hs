@@ -1071,21 +1071,26 @@ interpretMonadAction fromHow v = case v of
   _ -> pure v
 
 
--- Eval a statement from a do-block. This happens in some monad; we
--- only come here once the monad action is executed. Therefore, we can
--- execute binds: if we get a do-block back, execute it recursively.
--- (Such a do-block must be in the same monad in order to be well
--- typed.)
+-- Eval a statement. This happens in some monad; we only come here
+-- once the monad action is executed. Therefore, we can execute binds:
+-- if we get a do-block back, execute it recursively.  (Such a
+-- do-block must be in the same monad in order to be well typed.)
 --
 -- In let-bindings the RHS is evaluated purely.
 --
-interpretDoStmt :: forall m. (InterpreterMonad m, ?rcx :: RunCtx) => SS.Stmt -> m ()
-interpretDoStmt stmt =
-    -- XXX are the uses of push/popPosition here suitable? not super clear
+interpretStmt ::
+    forall m. (InterpreterMonad m, ?rcx :: RunCtx) =>
+    Bool {-^ whether to print non-unit result values -} ->
+    SS.Stmt ->
+    m ()
+interpretStmt printBinds stmt =
     case stmt of
       SS.StmtBind pos pat e -> do
+          ppopts <- liftTopLevel getPPOpts
+
           -- Execute the expression purely first. ("purely")
           baseVal :: Value <- liftTopLevel $ interpretExpr e
+
           -- Now bind the resulting value to execute it.
           --
           -- No trace frames here because the logic is inside
@@ -1095,22 +1100,70 @@ interpretDoStmt stmt =
           -- Bind (in the name-binding, not monad-binding sense) the
           -- result to the pattern.
           liftTopLevel $ bindPattern SS.ReadOnlyVar pat result
-      SS.StmtLet _pos rebindable dg -> do
+
+          -- When in the repl, print the result.
+          when printBinds $ do
+              -- Fetch the type from the pattern. The typechecker will
+              -- have filled it in there for us.
+              --
+              -- Note that this type won't include the current monad
+              -- type, because it's the type of the value that the
+              -- pattern on the left of <- is trying to bind.
+              let ty = getType ppopts pat
+
+              -- Extract the variable, if any, from the pattern. If
+              -- there isn't any single variable use "it".
+              let name = case pat of
+                    SS.PImplicit _patpos _t -> "it"
+                    SS.PWild _patpos _t -> "it"
+                    SS.PVar _patpos _xpos x _t -> x
+                    SS.PTuple _patpos _pats -> "it"
+
+              -- Print non-unit result if it was not bound to a variable
+              -- (PImplicit is when not bound, PWild is when someone wrote _ <-
+              -- e, and in the latter case we can assume they meant to throw
+              -- away the value.)
+              case pat of
+                SS.PImplicit _ _ | not (isVUnit result) ->
+                  liftTopLevel $
+                  do sc <- getSharedContext
+                     result' <- liftIO $ ppValue sc result
+                     printOutLnTop Info (Text.unpack result')
+                _ -> return ()
+
+              -- Print function type if result was a function
+              case ty of
+                SS.TyFunc{} -> liftTopLevel $ do
+                  let ty' = SS.ppType ppopts ty
+                  printOutLnTop Info $ Text.unpack $ name <> " : " <> ty'
+                _ -> return ()
+
+      SS.StmtLet _pos rebindable dg ->
           -- Process the declarations
           liftTopLevel $ interpretDeclGroup rebindable dg
       SS.StmtCode _ spos str -> do
           liftTopLevel $ do
             sc <- getSharedContext
             ce <- getCryptolEnv
-            let str' = toInputText spos str
-            ce' <- io $ CEnv.parseDecls sc ce str'
+            ce' <- io $ CEnv.parseDecls sc ce $ toInputText spos str
             setCryptolEnv ce'
-      SS.StmtImport _ _ ->
-          fail "block-level import unimplemented"
+      SS.StmtImport _pos imp ->
+          liftTopLevel $ do
+            sc <- getSharedContext
+            cenv <- getCryptolEnv
+            when (iIsBacktick imp) $ do
+                fail "Backtick imports are not yet supported"
+            let mLoc  = iModule imp
+                qual  = iAs imp
+                spec  = iSpec imp
+                isSub = iIsSubmodule imp
+            cenv' <- io $ CEnv.importCryptolModule
+                            sc cenv mLoc qual isSub CEnv.PublicAndPrivate spec
+            setCryptolEnv cenv'
       SS.StmtInclude pos _file _once ->
-          panic "interpretDoStmt" [
+          panic "interpretStmt" [
               "Leftover unresolved include statement",
-              "Position: " <> Text.pack (show pos)
+              "Position: " <> ppPosition pos
           ]
       SS.StmtTypedef _ _ _name _ty ->
           -- don't need to do anything, the typechecker does it all
@@ -1173,131 +1226,10 @@ interpretDoStmts (stmts, lastexpr) =
 
       stmt : more -> do
           -- Execute the expression and update the environment
-          interpretDoStmt stmt
+          interpretStmt False stmt
           -- Run the rest of the block with the updated environment
           v <- interpretDoStmts (more, lastexpr)
           return v
-
--- Execute a top-level bind.
-processStmtBind ::
-  (InterpreterMonad m, ?rcx :: RunCtx) =>
-  Bool ->
-  SS.Pos ->
-  SS.Pattern ->
-  SS.Expr ->
-  m ()
-processStmtBind printBinds pos pat expr = do
-  ppopts <- liftTopLevel getPPOpts
-
-  -- Eval the expression
-  baseVal <- liftTopLevel $ interpretExpr expr
-
-  -- Fetch the type from the pattern. The typechecker will have filled
-  -- it in there for us.
-  --
-  -- Note that this type won't include the current monad type, because
-  -- it's the type of the value that the pattern on the left of <- is
-  -- trying to bind.
-  let ty = getType ppopts pat
-
-  -- Now bind the resulting value using bindMonadAction.
-  --
-  -- No trace frames here because the logic is inside
-  -- interpretMonadAction and fromValue (for the interpreter and
-  -- Haskell-level execution respectively).
-  --
-  result <- bindMonadAction pos baseVal
-
-  --io $ putStrLn $ "Top-level bind: " ++ show mx
-  --showCryptolEnv
-
-  -- When in the repl, print the result.
-  when printBinds $ do
-
-    -- Extract the variable, if any, from the pattern. If there isn't
-    -- any single variable use "it".
-    let name = case pat of
-          SS.PImplicit _patpos _t -> "it"
-          SS.PWild _patpos _t -> "it"
-          SS.PVar _patpos _xpos x _t -> x
-          SS.PTuple _patpos _pats -> "it"
-
-    -- Print non-unit result if it was not bound to a variable
-    -- (PImplicit is when not bound, PWild is when someone wrote _ <-
-    -- e, and in the latter case we can assume they meant to throw
-    -- away the value.)
-    case pat of
-      SS.PImplicit _ _ | not (isVUnit result) ->
-        liftTopLevel $
-        do sc <- getSharedContext
-           result' <- liftIO $ ppValue sc result
-           printOutLnTop Info (Text.unpack result')
-      _ -> return ()
-
-    -- Print function type if result was a function
-    case ty of
-      SS.TyFunc{} -> liftTopLevel $ do
-        let ty' = SS.ppType ppopts ty
-        printOutLnTop Info $ Text.unpack $ name <> " : " <> ty'
-      _ -> return ()
-
-  liftTopLevel $ bindPattern SS.ReadOnlyVar pat result
-
--- | Interpret a top-level statement in an interpreter monad (any of the SAWScript monads)
---   This duplicates the logic in interpretDoStmt for no particularly good reason.
-interpretTopStmt :: (InterpreterMonad m, ?rcx :: RunCtx) =>
-  Bool {-^ whether to print non-unit result values -} ->
-  SS.Stmt ->
-  m ()
-interpretTopStmt printBinds stmt = do
-  case stmt of
-
-    SS.StmtBind pos pat expr -> do
-      -- Note that while liftTopLevel $ processStmtBind will typecheck,
-      -- that runs it in TopLevel and not the current monad, which might
-      -- be ProofScript, and then things come unstuck. See #2494.
-      processStmtBind printBinds pos pat expr
-
-    SS.StmtLet _pos rebindable dg ->
-      liftTopLevel $ interpretDeclGroup rebindable dg
-
-    SS.StmtCode _ spos str ->
-      liftTopLevel $ do
-         sc <- getSharedContext
-         cenv <- getCryptolEnv
-         --io $ putStrLn $ "Processing toplevel code: " ++ show str
-         --showCryptolEnv
-         cenv' <- io $ CEnv.parseDecls sc cenv $ toInputText spos str
-         setCryptolEnv cenv'
-         --showCryptolEnv
-
-    SS.StmtImport _ imp ->
-      liftTopLevel $ do
-         sc <- getSharedContext
-         cenv <- getCryptolEnv
-         --showCryptolEnv
-         when (iIsBacktick imp) $ do
-             fail "Backtick imports are not yet supported"
-         let mLoc  = iModule imp
-             qual  = iAs imp
-             spec  = iSpec imp
-             isSub = iIsSubmodule imp
-         cenv' <- io $ CEnv.importCryptolModule
-                         sc cenv mLoc qual isSub CEnv.PublicAndPrivate spec
-         setCryptolEnv cenv'
-         --showCryptolEnv
-
-    SS.StmtInclude pos _file _once ->
-      panic "interpretTopStmt" [
-          "Leftover unresolved include statement",
-          "Position: " <> Text.pack (show pos)
-      ]
-
-    SS.StmtTypedef _ _ _name _ty ->
-      -- don't need to do anything, the typechecker does it all
-      pure ()
-    SS.StmtPushdir _ dir -> liftTopLevel $ pushdir dir
-    SS.StmtPopdir _ -> liftTopLevel popdir
 
 -- | Interpret multiple (syntactic top-level) statements in an
 --   interpreter monad. In practice this will be only the REPL monads,
@@ -1316,16 +1248,14 @@ interpretReplStmts ::
 interpretReplStmts tlhook pshook stmts = do
   let printBinds = True
   let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
-  mapM_ (interpretTopStmt printBinds) stmts
+  mapM_ (interpretStmt printBinds) stmts
 
 -- | Hook for AutoMatch
 stmtInterpreter :: StmtInterpreter
 stmtInterpreter ro _rw stmts = do
   -- What AutoMatch provides is supposed to be a full script for the
-  -- syntactic top level, not a do-block. Run it with interpretTopStmt
-  -- so as to (a) get the right behavior (as long as interpretTopStmt
-  -- and interpretDoStmt are different, which they are) and (b) avoid
-  -- needing to provide a block result value.
+  -- syntactic top level, not a do-block. Run it with interpretStmt so
+  -- as to avoid needing to provide a block result value.
   --
   -- XXX what scope should this use? Prior to #2720 it substituted an
   -- empty "local environment" for the current "local environment",
@@ -1364,7 +1294,7 @@ stmtInterpreter ro _rw stmts = do
   Cons.checkFail
 
   let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
-  let m = mapM_ (interpretTopStmt False) stmts'
+  let m = mapM_ (interpretStmt False) stmts'
   _ <- runTopLevel m ro' rw'
   return ()
 
@@ -1436,9 +1366,9 @@ interpretFile tlhook pshook tcenv0 file runMain =
         let wrapPrint oldFn = \lvl str -> oldFn lvl (withPos str)
             withPrint opts = opts { printOutFn = wrapPrint (printOutFn opts) }
         in
-        withOptions withPrint (interpretTopStmt False s)
+        withOptions withPrint (interpretStmt False s)
       else
-        interpretTopStmt False s
+        interpretStmt False s
 
 -- | Evaluate the value called 'main' from the current environment.
 interpretMain :: (?rcx :: RunCtx) => TCIncremental -> TopLevel ()

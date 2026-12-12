@@ -71,6 +71,13 @@ This release supports [version
 
 ## Other Changes
 
+* Cryptol imports from inside SAWScript blocks now work.
+  The Cryptol naming environment follows the SAWScript scoping, but
+  the import itself will be global.
+  This is in keeping with the concept of SAWScript being the
+  metalanguage for SAW, and the Cryptol layer being part of the
+  underlying system.
+
 * The behavior and signature of `llvm_compositional_extract` have been
   changed to be less abusive.
   Instead of magically binding the extracted `Term` in SAWScript using
