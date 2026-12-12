@@ -145,14 +145,14 @@ span.spaces    { background: white }
 <span class="lineno">  126 </span>
 <span class="lineno">  127 </span>-- | Drop entries that don't match a predicate.
 <span class="lineno">  128 </span>filter :: Ord k =&gt; (v -&gt; Bool) -&gt; ScopedMap k v -&gt; ScopedMap k v
-<span class="lineno">  129 </span><span class="decl"><span class="nottickedoff">filter keep (ScopedMap (s :| more)) =</span>
-<span class="lineno">  130 </span><span class="spaces">    </span><span class="nottickedoff">ScopedMap (Map.filter keep s :| Prelude.map (Map.filter keep) more)</span></span>
+<span class="lineno">  129 </span><span class="decl"><span class="istickedoff">filter keep (ScopedMap (s :| more)) =</span>
+<span class="lineno">  130 </span><span class="spaces">    </span><span class="istickedoff">ScopedMap (Map.filter keep s :| Prelude.map (Map.filter keep) more)</span></span>
 <span class="lineno">  131 </span>
 <span class="lineno">  132 </span>-- | Call a function on each entry. Processes all entries, including
 <span class="lineno">  133 </span>--   hidden entries in outer scopes.
 <span class="lineno">  134 </span>map :: Ord k =&gt; (v -&gt; v') -&gt; ScopedMap k v -&gt; ScopedMap k v'
-<span class="lineno">  135 </span><span class="decl"><span class="nottickedoff">map f (ScopedMap (s :| more)) =</span>
-<span class="lineno">  136 </span><span class="spaces">    </span><span class="nottickedoff">ScopedMap (Map.map f s :| Prelude.map (Map.map f) more)</span></span>
+<span class="lineno">  135 </span><span class="decl"><span class="istickedoff">map f (ScopedMap (s :| more)) =</span>
+<span class="lineno">  136 </span><span class="spaces">    </span><span class="istickedoff">ScopedMap (Map.map f s :| Prelude.map (Map.map f) more)</span></span>
 <span class="lineno">  137 </span>
 <span class="lineno">  138 </span>-- | Union. Takes the union of all layers; this may result in inner
 <span class="lineno">  139 </span>--   entries from one side hiding outer entries in the other. Any

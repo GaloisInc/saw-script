@@ -410,11 +410,11 @@ span.spaces    { background: white }
 <span class="lineno">  391 </span>--
 <span class="lineno">  392 </span>readSchemaPattern ::
 <span class="lineno">  393 </span>    SharedContext -&gt; Options -&gt;
-<span class="lineno">  394 </span>    FilePath -&gt; Ty.TCIncremental -&gt; Set PrimitiveLifecycle -&gt; Text -&gt;
+<span class="lineno">  394 </span>    FilePath -&gt; Ty.TCIncremental -&gt; Text -&gt;
 <span class="lineno">  395 </span>    IO SchemaPattern
-<span class="lineno">  396 </span><span class="decl"><span class="istickedoff">readSchemaPattern sc _opts fileName tcenv avail str = do</span>
+<span class="lineno">  396 </span><span class="decl"><span class="istickedoff">readSchemaPattern sc _opts fileName tcenv str = do</span>
 <span class="lineno">  397 </span><span class="spaces">  </span><span class="istickedoff">pat &lt;- readAnyIO sc fileName str &quot;end-of-line&quot; parseSchemaPattern</span>
-<span class="lineno">  398 </span><span class="spaces">  </span><span class="istickedoff">dispatchTyMsgs sc $ Ty.checkSchemaPattern <span class="nottickedoff">avail</span> <span class="nottickedoff">tcenv</span> pat</span></span>
+<span class="lineno">  398 </span><span class="spaces">  </span><span class="istickedoff">dispatchTyMsgs sc $ Ty.checkSchemaPattern <span class="nottickedoff">tcenv</span> pat</span></span>
 <span class="lineno">  399 </span>
 <span class="lineno">  400 </span>-- | Read an expression from a string. This is used by the
 <span class="lineno">  401 </span>--   :type REPL command.
@@ -425,9 +425,9 @@ span.spaces    { background: white }
 <span class="lineno">  406 </span>--
 <span class="lineno">  407 </span>readExpression ::
 <span class="lineno">  408 </span>    SharedContext -&gt; Options -&gt; PPS.Opts -&gt;
-<span class="lineno">  409 </span>    FilePath -&gt; Ty.TCIncremental -&gt; Set PrimitiveLifecycle -&gt; Text -&gt;
+<span class="lineno">  409 </span>    FilePath -&gt; Ty.TCIncremental -&gt; Text -&gt;
 <span class="lineno">  410 </span>    IO (Schema, Expr)
-<span class="lineno">  411 </span><span class="decl"><span class="istickedoff">readExpression sc opts ppopts fileName tcenv avail str = do</span>
+<span class="lineno">  411 </span><span class="decl"><span class="istickedoff">readExpression sc opts ppopts fileName tcenv str = do</span>
 <span class="lineno">  412 </span><span class="spaces">  </span><span class="istickedoff">seen &lt;- emptySeenSet</span>
 <span class="lineno">  413 </span><span class="spaces">  </span><span class="istickedoff">let <span class="nottickedoff">incpath = (&quot;.&quot;, Options.importPath opts)</span></span>
 <span class="lineno">  414 </span><span class="spaces"></span><span class="istickedoff"></span>
@@ -441,7 +441,7 @@ span.spaces    { background: white }
 <span class="lineno">  422 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno">  423 </span><span class="spaces">  </span><span class="istickedoff">-- Throw away the updated type environment because we aren't actually</span>
 <span class="lineno">  424 </span><span class="spaces">  </span><span class="istickedoff">-- declaring.</span>
-<span class="lineno">  425 </span><span class="spaces">  </span><span class="istickedoff">(decl', _tcenv') &lt;- dispatchTyMsgs sc $ Ty.checkDecl <span class="nottickedoff">ppopts</span> avail tcenv decl</span>
+<span class="lineno">  425 </span><span class="spaces">  </span><span class="istickedoff">(decl', _tcenv') &lt;- dispatchTyMsgs sc $ Ty.checkDecl <span class="nottickedoff">ppopts</span> tcenv decl</span>
 <span class="lineno">  426 </span><span class="spaces"></span><span class="istickedoff"></span>
 <span class="lineno">  427 </span><span class="spaces">  </span><span class="istickedoff">let <span class="nottickedoff">expr' = dDef decl'</span></span>
 <span class="lineno">  428 </span><span class="spaces">      </span><span class="istickedoff">schema = case dType decl' of</span>
