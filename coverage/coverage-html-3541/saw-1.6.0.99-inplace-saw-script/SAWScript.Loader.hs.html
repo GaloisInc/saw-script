@@ -458,149 +458,145 @@ span.spaces    { background: white }
 <span class="lineno">  439 </span><span class="spaces">  </span><span class="istickedoff">pure (schema, <span class="nottickedoff">expr'</span>)</span></span>
 <span class="lineno">  440 </span>
 <span class="lineno">  441 </span>-- | Read statements from a string. This is used by the REPL evaluator.
-<span class="lineno">  442 </span>--   Doesn't run the typechecker (yet).
-<span class="lineno">  443 </span>--
-<span class="lineno">  444 </span>--   May produce more than one statement if the statement given is an
-<span class="lineno">  445 </span>--   @include@.
-<span class="lineno">  446 </span>readREPLText ::
-<span class="lineno">  447 </span>    SharedContext -&gt; Options -&gt; PPS.Opts -&gt;
-<span class="lineno">  448 </span>    FilePath -&gt; Ty.TCIncremental -&gt; Ty.StmtContext -&gt; Text -&gt;
-<span class="lineno">  449 </span>    IO ([Stmt], Ty.TCIncremental)
-<span class="lineno">  450 </span><span class="decl"><span class="istickedoff">readREPLText sc opts ppopts fileName tcenv ctx str = do</span>
-<span class="lineno">  451 </span><span class="spaces">  </span><span class="istickedoff">seen &lt;- emptySeenSet</span>
-<span class="lineno">  452 </span><span class="spaces">  </span><span class="istickedoff">let incpath = (&quot;.&quot;, Options.importPath opts)</span>
-<span class="lineno">  453 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno">  454 </span><span class="spaces">  </span><span class="istickedoff">stmts0 &lt;- readAnyIO sc fileName str &quot;end-of-line&quot; parseREPLText</span>
-<span class="lineno">  455 </span><span class="spaces">  </span><span class="istickedoff">stmts1 &lt;- resolveIncludes sc 0{-depth-} seen incpath <span class="nottickedoff">opts</span> <span class="nottickedoff">ppopts</span> Inc.processStmts stmts0</span>
-<span class="lineno">  456 </span><span class="spaces">  </span><span class="istickedoff">stmts2 &lt;- Subshells.processStmts sc stmts1</span>
-<span class="lineno">  457 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno">  458 </span><span class="spaces">  </span><span class="istickedoff">let typingResults =</span>
-<span class="lineno">  459 </span><span class="spaces">        </span><span class="istickedoff">let isError msg = case msg of</span>
-<span class="lineno">  460 </span><span class="spaces">              </span><span class="istickedoff">Ty.Error{} -&gt; True</span>
-<span class="lineno">  461 </span><span class="spaces">              </span><span class="istickedoff">_ -&gt; False</span>
-<span class="lineno">  462 </span><span class="spaces">        </span><span class="istickedoff">in</span>
-<span class="lineno">  463 </span><span class="spaces">        </span><span class="istickedoff">let (msgs, result) = Ty.checkStmts <span class="nottickedoff">ppopts</span> tcenv ctx stmts2 in</span>
-<span class="lineno">  464 </span><span class="spaces">        </span><span class="istickedoff">if any isError msgs then</span>
-<span class="lineno">  465 </span><span class="spaces">            </span><span class="istickedoff">-- If it doesn't typecheck as statements, and it was a single</span>
-<span class="lineno">  466 </span><span class="spaces">            </span><span class="istickedoff">-- plain expression, which will come through as _ &lt;- e</span>
-<span class="lineno">  467 </span><span class="spaces">            </span><span class="istickedoff">-- (`PImplicit` rather than `PWild`), wrap it in &quot;return&quot; and try</span>
-<span class="lineno">  468 </span><span class="spaces">            </span><span class="istickedoff">-- again.</span>
-<span class="lineno">  469 </span><span class="spaces">            </span><span class="istickedoff">case stmts2 of</span>
-<span class="lineno">  470 </span><span class="spaces">                </span><span class="istickedoff">[StmtBind spos (PImplicit wpos wty) e] -&gt;</span>
-<span class="lineno">  471 </span><span class="spaces">                    </span><span class="istickedoff">let <span class="nottickedoff">epos = Pos.getPos e</span></span>
-<span class="lineno">  472 </span><span class="spaces">                        </span><span class="istickedoff">ret = Var <span class="nottickedoff">epos</span> &quot;return&quot;</span>
-<span class="lineno">  473 </span><span class="spaces">                        </span><span class="istickedoff">e' = Application <span class="nottickedoff">epos</span> ret [(Nothing, e)]</span>
-<span class="lineno">  474 </span><span class="spaces">                        </span><span class="istickedoff">rstmt = StmtBind <span class="nottickedoff">spos</span> (PImplicit <span class="nottickedoff">wpos</span> wty) e'</span>
-<span class="lineno">  475 </span><span class="spaces">                    </span><span class="istickedoff">in</span>
-<span class="lineno">  476 </span><span class="spaces">                    </span><span class="istickedoff">let (msgs', result') =</span>
-<span class="lineno">  477 </span><span class="spaces">                          </span><span class="istickedoff">Ty.checkStmts <span class="nottickedoff">ppopts</span> tcenv ctx [rstmt]</span>
-<span class="lineno">  478 </span><span class="spaces">                    </span><span class="istickedoff">in</span>
-<span class="lineno">  479 </span><span class="spaces">                    </span><span class="istickedoff">if any isError msgs' then</span>
-<span class="lineno">  480 </span><span class="spaces">                        </span><span class="istickedoff">-- did not work, use original messages</span>
-<span class="lineno">  481 </span><span class="spaces">                        </span><span class="istickedoff">(msgs, <span class="nottickedoff">result</span>)</span>
-<span class="lineno">  482 </span><span class="spaces">                    </span><span class="istickedoff">else</span>
-<span class="lineno">  483 </span><span class="spaces">                        </span><span class="istickedoff">-- worked, use this version</span>
-<span class="lineno">  484 </span><span class="spaces">                        </span><span class="istickedoff">(msgs', result')</span>
-<span class="lineno">  485 </span><span class="spaces">                </span><span class="istickedoff">_ -&gt;</span>
-<span class="lineno">  486 </span><span class="spaces">                    </span><span class="istickedoff">-- doesn't match, use the original errors</span>
-<span class="lineno">  487 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">(msgs, result)</span></span>
-<span class="lineno">  488 </span><span class="spaces">        </span><span class="istickedoff">else</span>
-<span class="lineno">  489 </span><span class="spaces">            </span><span class="istickedoff">(msgs, result)</span>
-<span class="lineno">  490 </span><span class="spaces">  </span><span class="istickedoff">dispatchTyMsgs sc typingResults</span></span>
-<span class="lineno">  491 </span>
-<span class="lineno">  492 </span>-- | Find a file, potentially looking in a list of multiple search paths (as
-<span class="lineno">  493 </span>-- specified via the @SAW_IMPORT_PATH@ environment variable or
-<span class="lineno">  494 </span>-- @-i@/@--import-path@ command-line options). If the file was successfully
-<span class="lineno">  495 </span>-- found, return the full path. If not, fail by returning `Left`.
-<span class="lineno">  496 </span>--
-<span class="lineno">  497 </span>locateFile :: SharedContext -&gt; IncludePath -&gt; FilePath -&gt; IO FilePath
-<span class="lineno">  498 </span><span class="decl"><span class="istickedoff">locateFile sc (current, rawdirs) file = do</span>
-<span class="lineno">  499 </span><span class="spaces">  </span><span class="istickedoff">-- Replace &quot;.&quot; in the search path with the directory the current</span>
-<span class="lineno">  500 </span><span class="spaces">  </span><span class="istickedoff">-- file came from, which might or might not be &quot;.&quot;.</span>
-<span class="lineno">  501 </span><span class="spaces">  </span><span class="istickedoff">let dirs = map adjust rawdirs</span>
-<span class="lineno">  502 </span><span class="spaces">      </span><span class="istickedoff">adjust &quot;.&quot; = current</span>
-<span class="lineno">  503 </span><span class="spaces">      </span><span class="istickedoff">adjust dir = dir</span>
-<span class="lineno">  504 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno">  505 </span><span class="spaces">  </span><span class="istickedoff">mfname &lt;- findFile dirs file</span>
-<span class="lineno">  506 </span><span class="spaces">  </span><span class="istickedoff">case mfname of</span>
-<span class="lineno">  507 </span><span class="spaces">    </span><span class="istickedoff">Nothing -&gt; do</span>
-<span class="lineno">  508 </span><span class="spaces">        </span><span class="istickedoff">-- XXX make this a pp-doc instead</span>
-<span class="lineno">  509 </span><span class="spaces">        </span><span class="istickedoff">let msg = Text.unlines ([</span>
-<span class="lineno">  510 </span><span class="spaces">                      </span><span class="istickedoff">&quot;Couldn't find file: &quot; &lt;&gt; Text.pack file,</span>
-<span class="lineno">  511 </span><span class="spaces">                      </span><span class="istickedoff">&quot;  Searched in directories:&quot;</span>
-<span class="lineno">  512 </span><span class="spaces">                  </span><span class="istickedoff">] ++ map (\p -&gt; &quot;    &quot; &lt;&gt; Text.pack p) dirs)</span>
-<span class="lineno">  513 </span><span class="spaces">        </span><span class="istickedoff">-- XXX pass in the include position</span>
-<span class="lineno">  514 </span><span class="spaces">        </span><span class="istickedoff">Cons.errN sc msg</span>
-<span class="lineno">  515 </span><span class="spaces">    </span><span class="istickedoff">Just fname -&gt;</span>
-<span class="lineno">  516 </span><span class="spaces">      </span><span class="istickedoff">-- NB: Normalise the path name. The default SAW_IMPORT_PATH contains &quot;.&quot;,</span>
-<span class="lineno">  517 </span><span class="spaces">      </span><span class="istickedoff">-- and the behavior of filepath's 'normalise' function is to prepend a</span>
-<span class="lineno">  518 </span><span class="spaces">      </span><span class="istickedoff">-- search path to the front of the file path that is found, which can</span>
-<span class="lineno">  519 </span><span class="spaces">      </span><span class="istickedoff">-- cause paths like &quot;./foo.saw&quot; to be returned. This looks ugly in error</span>
-<span class="lineno">  520 </span><span class="spaces">      </span><span class="istickedoff">-- messages, where we would rather display &quot;foo.saw&quot; instead.</span>
-<span class="lineno">  521 </span><span class="spaces">      </span><span class="istickedoff">return $ normalise fname</span></span>
-<span class="lineno">  522 </span>
-<span class="lineno">  523 </span>-- | Load the 'Stmt's in a @.saw@ file.
-<span class="lineno">  524 </span>--   Doesn't run the typechecker (yet).
-<span class="lineno">  525 </span>includeFile ::
-<span class="lineno">  526 </span>    SharedContext -&gt; 
-<span class="lineno">  527 </span>    Int -&gt; SeenSet -&gt; IncludePath -&gt; Options -&gt; PPS.Opts -&gt; FilePath -&gt; Bool -&gt; IO [Stmt]
-<span class="lineno">  528 </span><span class="decl"><span class="istickedoff">includeFile sc depth seen incpath opts ppopts fname once = do</span>
-<span class="lineno">  529 </span><span class="spaces">  </span><span class="istickedoff">fname' &lt;- locateFile sc incpath fname</span>
-<span class="lineno">  530 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno">  531 </span><span class="spaces">  </span><span class="istickedoff">-- Absolutize and follow symlinks when checking whether we've</span>
-<span class="lineno">  532 </span><span class="spaces">  </span><span class="istickedoff">-- already seen the file. This is essentially realpath(3) (though</span>
-<span class="lineno">  533 </span><span class="spaces">  </span><span class="istickedoff">-- the Haskell stdlib does its own thing, seemingly not quite the</span>
-<span class="lineno">  534 </span><span class="spaces">  </span><span class="istickedoff">-- same) and it's generally better not to do that, but:</span>
-<span class="lineno">  535 </span><span class="spaces">  </span><span class="istickedoff">--    - we never print the absolutized name;</span>
-<span class="lineno">  536 </span><span class="spaces">  </span><span class="istickedoff">--    - without these simple cases involving ../foo from multiple</span>
-<span class="lineno">  537 </span><span class="spaces">  </span><span class="istickedoff">--      other places don't work right, regardless of symlinks;</span>
-<span class="lineno">  538 </span><span class="spaces">  </span><span class="istickedoff">--    - there's nothing simpler than a full realpath that will</span>
-<span class="lineno">  539 </span><span class="spaces">  </span><span class="istickedoff">--      not have even odder behavior;</span>
-<span class="lineno">  540 </span><span class="spaces">  </span><span class="istickedoff">--    - checking the OS-level file identity would work but may not</span>
-<span class="lineno">  541 </span><span class="spaces">  </span><span class="istickedoff">--      even be possible in Haskell, and if it is, likely isn't</span>
-<span class="lineno">  542 </span><span class="spaces">  </span><span class="istickedoff">--      workable on Windows.</span>
-<span class="lineno">  543 </span><span class="spaces">  </span><span class="istickedoff">--  </span>
-<span class="lineno">  544 </span><span class="spaces">  </span><span class="istickedoff">absoluteName &lt;- canonicalizePath fname'</span>
-<span class="lineno">  545 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno">  546 </span><span class="spaces">  </span><span class="istickedoff">alreadySeen &lt;- seenSetMember absoluteName seen </span>
-<span class="lineno">  547 </span><span class="spaces">  </span><span class="istickedoff">if depth &gt; 128 then</span>
-<span class="lineno">  548 </span><span class="spaces">      </span><span class="istickedoff">-- XXX pass in the include position as well</span>
-<span class="lineno">  549 </span><span class="spaces">      </span><span class="istickedoff">Cons.errN sc $ &quot;Maximum include depth exceeded&quot;</span>
-<span class="lineno">  550 </span><span class="spaces">  </span><span class="istickedoff">else if once &amp;&amp; alreadySeen then do</span>
-<span class="lineno">  551 </span><span class="spaces">      </span><span class="istickedoff">-- include_once and we've already seen this file</span>
-<span class="lineno">  552 </span><span class="spaces">      </span><span class="istickedoff">Cons.noteN sc $ &quot;Skipping already-included file \&quot;&quot; &lt;&gt;</span>
-<span class="lineno">  553 </span><span class="spaces">                      </span><span class="istickedoff">Text.pack fname' &lt;&gt; &quot;\&quot;&quot;</span>
-<span class="lineno">  554 </span><span class="spaces">      </span><span class="istickedoff">pure []</span>
-<span class="lineno">  555 </span><span class="spaces">  </span><span class="istickedoff">else do</span>
-<span class="lineno">  556 </span><span class="spaces">      </span><span class="istickedoff">seenSetInsert absoluteName seen</span>
-<span class="lineno">  557 </span><span class="spaces">      </span><span class="istickedoff">let (_current, dirs) = incpath</span>
-<span class="lineno">  558 </span><span class="spaces">          </span><span class="istickedoff">current' = takeDirectory fname'</span>
-<span class="lineno">  559 </span><span class="spaces">          </span><span class="istickedoff">incpath' = (current', dirs)</span>
-<span class="lineno">  560 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno">  561 </span><span class="spaces">      </span><span class="istickedoff">Cons.noteN sc $ &quot;Loading file \&quot;&quot; &lt;&gt; Text.pack fname' &lt;&gt; &quot;\&quot;&quot;</span>
-<span class="lineno">  562 </span><span class="spaces">      </span><span class="istickedoff">ftext &lt;- TextIO.readFile fname'</span>
-<span class="lineno">  563 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno">  564 </span><span class="spaces">      </span><span class="istickedoff">stmts0 &lt;- wrapDir current' $ readAnyIO sc fname ftext &quot;end-of-file&quot; parseModule</span>
-<span class="lineno">  565 </span><span class="spaces">      </span><span class="istickedoff">stmts1 &lt;- resolveIncludes sc (depth + 1) seen incpath' <span class="nottickedoff">opts</span> <span class="nottickedoff">ppopts</span> Inc.processStmts stmts0</span>
-<span class="lineno">  566 </span><span class="spaces">      </span><span class="istickedoff">Subshells.processStmts sc stmts1</span></span>
-<span class="lineno">  567 </span>
-<span class="lineno">  568 </span>-- | Find a file, potentially looking in a list of multiple search paths (as
-<span class="lineno">  569 </span>-- specified via the @SAW_IMPORT_PATH@ environment variable or
-<span class="lineno">  570 </span>-- @-i@/@--import-path@ command-line options). If the file was successfully
-<span class="lineno">  571 </span>-- found, load it. If not, fail by returning `Left`.
-<span class="lineno">  572 </span>--
-<span class="lineno">  573 </span>-- Doesn't run the typechecker (yet).
-<span class="lineno">  574 </span>findAndLoadFile ::
-<span class="lineno">  575 </span>    SharedContext -&gt; Options -&gt; PPS.Opts -&gt;
-<span class="lineno">  576 </span>    Ty.TCIncremental -&gt; FilePath -&gt;
-<span class="lineno">  577 </span>    IO ([Stmt], Ty.TCIncremental)
-<span class="lineno">  578 </span><span class="decl"><span class="istickedoff">findAndLoadFile sc opts ppopts tcenv fp = do</span>
-<span class="lineno">  579 </span><span class="spaces">  </span><span class="istickedoff">let depth = 0</span>
-<span class="lineno">  580 </span><span class="spaces">  </span><span class="istickedoff">seen &lt;- emptySeenSet</span>
-<span class="lineno">  581 </span><span class="spaces">  </span><span class="istickedoff">let incpath = (&quot;.&quot;, Options.importPath opts)</span>
-<span class="lineno">  582 </span><span class="spaces">      </span><span class="istickedoff">once = False</span>
-<span class="lineno">  583 </span><span class="spaces">  </span><span class="istickedoff">stmts &lt;- includeFile sc depth seen incpath <span class="nottickedoff">opts</span> <span class="nottickedoff">ppopts</span> fp once</span>
-<span class="lineno">  584 </span><span class="spaces">  </span><span class="istickedoff">dispatchTyMsgs sc $ Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts</span></span>
+<span class="lineno">  442 </span>--
+<span class="lineno">  443 </span>--   May produce more than one statement if the statement given is an
+<span class="lineno">  444 </span>--   @include@.
+<span class="lineno">  445 </span>readREPLText ::
+<span class="lineno">  446 </span>    SharedContext -&gt; Options -&gt; PPS.Opts -&gt;
+<span class="lineno">  447 </span>    FilePath -&gt; Ty.TCIncremental -&gt; Ty.StmtContext -&gt; Text -&gt;
+<span class="lineno">  448 </span>    IO ([Stmt], Ty.TCIncremental)
+<span class="lineno">  449 </span><span class="decl"><span class="istickedoff">readREPLText sc opts ppopts fileName tcenv ctx str = do</span>
+<span class="lineno">  450 </span><span class="spaces">  </span><span class="istickedoff">seen &lt;- emptySeenSet</span>
+<span class="lineno">  451 </span><span class="spaces">  </span><span class="istickedoff">let incpath = (&quot;.&quot;, Options.importPath opts)</span>
+<span class="lineno">  452 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  453 </span><span class="spaces">  </span><span class="istickedoff">stmts0 &lt;- readAnyIO sc fileName str &quot;end-of-line&quot; parseREPLText</span>
+<span class="lineno">  454 </span><span class="spaces">  </span><span class="istickedoff">stmts1 &lt;- resolveIncludes sc 0{-depth-} seen incpath <span class="nottickedoff">opts</span> <span class="nottickedoff">ppopts</span> Inc.processStmts stmts0</span>
+<span class="lineno">  455 </span><span class="spaces">  </span><span class="istickedoff">stmts2 &lt;- Subshells.processStmts sc stmts1</span>
+<span class="lineno">  456 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  457 </span><span class="spaces">  </span><span class="istickedoff">let typingResults =</span>
+<span class="lineno">  458 </span><span class="spaces">        </span><span class="istickedoff">let isError msg = case msg of</span>
+<span class="lineno">  459 </span><span class="spaces">              </span><span class="istickedoff">Ty.Error{} -&gt; True</span>
+<span class="lineno">  460 </span><span class="spaces">              </span><span class="istickedoff">_ -&gt; False</span>
+<span class="lineno">  461 </span><span class="spaces">        </span><span class="istickedoff">in</span>
+<span class="lineno">  462 </span><span class="spaces">        </span><span class="istickedoff">let (msgs, result) = Ty.checkStmts <span class="nottickedoff">ppopts</span> tcenv ctx stmts2 in</span>
+<span class="lineno">  463 </span><span class="spaces">        </span><span class="istickedoff">if any isError msgs then</span>
+<span class="lineno">  464 </span><span class="spaces">            </span><span class="istickedoff">-- If it doesn't typecheck as statements, and it was a single</span>
+<span class="lineno">  465 </span><span class="spaces">            </span><span class="istickedoff">-- plain expression, which will come through as _ &lt;- e</span>
+<span class="lineno">  466 </span><span class="spaces">            </span><span class="istickedoff">-- (`PImplicit` rather than `PWild`), wrap it in &quot;return&quot; and try</span>
+<span class="lineno">  467 </span><span class="spaces">            </span><span class="istickedoff">-- again.</span>
+<span class="lineno">  468 </span><span class="spaces">            </span><span class="istickedoff">case stmts2 of</span>
+<span class="lineno">  469 </span><span class="spaces">                </span><span class="istickedoff">[StmtBind spos (PImplicit wpos wty) e] -&gt;</span>
+<span class="lineno">  470 </span><span class="spaces">                    </span><span class="istickedoff">let <span class="nottickedoff">epos = Pos.getPos e</span></span>
+<span class="lineno">  471 </span><span class="spaces">                        </span><span class="istickedoff">ret = Var <span class="nottickedoff">epos</span> &quot;return&quot;</span>
+<span class="lineno">  472 </span><span class="spaces">                        </span><span class="istickedoff">e' = Application <span class="nottickedoff">epos</span> ret [(Nothing, e)]</span>
+<span class="lineno">  473 </span><span class="spaces">                        </span><span class="istickedoff">rstmt = StmtBind <span class="nottickedoff">spos</span> (PImplicit <span class="nottickedoff">wpos</span> wty) e'</span>
+<span class="lineno">  474 </span><span class="spaces">                    </span><span class="istickedoff">in</span>
+<span class="lineno">  475 </span><span class="spaces">                    </span><span class="istickedoff">let (msgs', result') =</span>
+<span class="lineno">  476 </span><span class="spaces">                          </span><span class="istickedoff">Ty.checkStmts <span class="nottickedoff">ppopts</span> tcenv ctx [rstmt]</span>
+<span class="lineno">  477 </span><span class="spaces">                    </span><span class="istickedoff">in</span>
+<span class="lineno">  478 </span><span class="spaces">                    </span><span class="istickedoff">if any isError msgs' then</span>
+<span class="lineno">  479 </span><span class="spaces">                        </span><span class="istickedoff">-- did not work, use original messages</span>
+<span class="lineno">  480 </span><span class="spaces">                        </span><span class="istickedoff">(msgs, <span class="nottickedoff">result</span>)</span>
+<span class="lineno">  481 </span><span class="spaces">                    </span><span class="istickedoff">else</span>
+<span class="lineno">  482 </span><span class="spaces">                        </span><span class="istickedoff">-- worked, use this version</span>
+<span class="lineno">  483 </span><span class="spaces">                        </span><span class="istickedoff">(msgs', result')</span>
+<span class="lineno">  484 </span><span class="spaces">                </span><span class="istickedoff">_ -&gt;</span>
+<span class="lineno">  485 </span><span class="spaces">                    </span><span class="istickedoff">-- doesn't match, use the original errors</span>
+<span class="lineno">  486 </span><span class="spaces">                    </span><span class="istickedoff"><span class="nottickedoff">(msgs, result)</span></span>
+<span class="lineno">  487 </span><span class="spaces">        </span><span class="istickedoff">else</span>
+<span class="lineno">  488 </span><span class="spaces">            </span><span class="istickedoff">(msgs, result)</span>
+<span class="lineno">  489 </span><span class="spaces">  </span><span class="istickedoff">dispatchTyMsgs sc typingResults</span></span>
+<span class="lineno">  490 </span>
+<span class="lineno">  491 </span>-- | Find a file, potentially looking in a list of multiple search paths (as
+<span class="lineno">  492 </span>-- specified via the @SAW_IMPORT_PATH@ environment variable or
+<span class="lineno">  493 </span>-- @-i@/@--import-path@ command-line options). If the file was successfully
+<span class="lineno">  494 </span>-- found, return the full path. If not, fail by returning `Left`.
+<span class="lineno">  495 </span>--
+<span class="lineno">  496 </span>locateFile :: SharedContext -&gt; IncludePath -&gt; FilePath -&gt; IO FilePath
+<span class="lineno">  497 </span><span class="decl"><span class="istickedoff">locateFile sc (current, rawdirs) file = do</span>
+<span class="lineno">  498 </span><span class="spaces">  </span><span class="istickedoff">-- Replace &quot;.&quot; in the search path with the directory the current</span>
+<span class="lineno">  499 </span><span class="spaces">  </span><span class="istickedoff">-- file came from, which might or might not be &quot;.&quot;.</span>
+<span class="lineno">  500 </span><span class="spaces">  </span><span class="istickedoff">let dirs = map adjust rawdirs</span>
+<span class="lineno">  501 </span><span class="spaces">      </span><span class="istickedoff">adjust &quot;.&quot; = current</span>
+<span class="lineno">  502 </span><span class="spaces">      </span><span class="istickedoff">adjust dir = dir</span>
+<span class="lineno">  503 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  504 </span><span class="spaces">  </span><span class="istickedoff">mfname &lt;- findFile dirs file</span>
+<span class="lineno">  505 </span><span class="spaces">  </span><span class="istickedoff">case mfname of</span>
+<span class="lineno">  506 </span><span class="spaces">    </span><span class="istickedoff">Nothing -&gt; do</span>
+<span class="lineno">  507 </span><span class="spaces">        </span><span class="istickedoff">-- XXX make this a pp-doc instead</span>
+<span class="lineno">  508 </span><span class="spaces">        </span><span class="istickedoff">let msg = Text.unlines ([</span>
+<span class="lineno">  509 </span><span class="spaces">                      </span><span class="istickedoff">&quot;Couldn't find file: &quot; &lt;&gt; Text.pack file,</span>
+<span class="lineno">  510 </span><span class="spaces">                      </span><span class="istickedoff">&quot;  Searched in directories:&quot;</span>
+<span class="lineno">  511 </span><span class="spaces">                  </span><span class="istickedoff">] ++ map (\p -&gt; &quot;    &quot; &lt;&gt; Text.pack p) dirs)</span>
+<span class="lineno">  512 </span><span class="spaces">        </span><span class="istickedoff">-- XXX pass in the include position</span>
+<span class="lineno">  513 </span><span class="spaces">        </span><span class="istickedoff">Cons.errN sc msg</span>
+<span class="lineno">  514 </span><span class="spaces">    </span><span class="istickedoff">Just fname -&gt;</span>
+<span class="lineno">  515 </span><span class="spaces">      </span><span class="istickedoff">-- NB: Normalise the path name. The default SAW_IMPORT_PATH contains &quot;.&quot;,</span>
+<span class="lineno">  516 </span><span class="spaces">      </span><span class="istickedoff">-- and the behavior of filepath's 'normalise' function is to prepend a</span>
+<span class="lineno">  517 </span><span class="spaces">      </span><span class="istickedoff">-- search path to the front of the file path that is found, which can</span>
+<span class="lineno">  518 </span><span class="spaces">      </span><span class="istickedoff">-- cause paths like &quot;./foo.saw&quot; to be returned. This looks ugly in error</span>
+<span class="lineno">  519 </span><span class="spaces">      </span><span class="istickedoff">-- messages, where we would rather display &quot;foo.saw&quot; instead.</span>
+<span class="lineno">  520 </span><span class="spaces">      </span><span class="istickedoff">return $ normalise fname</span></span>
+<span class="lineno">  521 </span>
+<span class="lineno">  522 </span>-- | Load the 'Stmt's in a @.saw@ file.
+<span class="lineno">  523 </span>includeFile ::
+<span class="lineno">  524 </span>    SharedContext -&gt; 
+<span class="lineno">  525 </span>    Int -&gt; SeenSet -&gt; IncludePath -&gt; Options -&gt; PPS.Opts -&gt; FilePath -&gt; Bool -&gt; IO [Stmt]
+<span class="lineno">  526 </span><span class="decl"><span class="istickedoff">includeFile sc depth seen incpath opts ppopts fname once = do</span>
+<span class="lineno">  527 </span><span class="spaces">  </span><span class="istickedoff">fname' &lt;- locateFile sc incpath fname</span>
+<span class="lineno">  528 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  529 </span><span class="spaces">  </span><span class="istickedoff">-- Absolutize and follow symlinks when checking whether we've</span>
+<span class="lineno">  530 </span><span class="spaces">  </span><span class="istickedoff">-- already seen the file. This is essentially realpath(3) (though</span>
+<span class="lineno">  531 </span><span class="spaces">  </span><span class="istickedoff">-- the Haskell stdlib does its own thing, seemingly not quite the</span>
+<span class="lineno">  532 </span><span class="spaces">  </span><span class="istickedoff">-- same) and it's generally better not to do that, but:</span>
+<span class="lineno">  533 </span><span class="spaces">  </span><span class="istickedoff">--    - we never print the absolutized name;</span>
+<span class="lineno">  534 </span><span class="spaces">  </span><span class="istickedoff">--    - without these simple cases involving ../foo from multiple</span>
+<span class="lineno">  535 </span><span class="spaces">  </span><span class="istickedoff">--      other places don't work right, regardless of symlinks;</span>
+<span class="lineno">  536 </span><span class="spaces">  </span><span class="istickedoff">--    - there's nothing simpler than a full realpath that will</span>
+<span class="lineno">  537 </span><span class="spaces">  </span><span class="istickedoff">--      not have even odder behavior;</span>
+<span class="lineno">  538 </span><span class="spaces">  </span><span class="istickedoff">--    - checking the OS-level file identity would work but may not</span>
+<span class="lineno">  539 </span><span class="spaces">  </span><span class="istickedoff">--      even be possible in Haskell, and if it is, likely isn't</span>
+<span class="lineno">  540 </span><span class="spaces">  </span><span class="istickedoff">--      workable on Windows.</span>
+<span class="lineno">  541 </span><span class="spaces">  </span><span class="istickedoff">--  </span>
+<span class="lineno">  542 </span><span class="spaces">  </span><span class="istickedoff">absoluteName &lt;- canonicalizePath fname'</span>
+<span class="lineno">  543 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  544 </span><span class="spaces">  </span><span class="istickedoff">alreadySeen &lt;- seenSetMember absoluteName seen </span>
+<span class="lineno">  545 </span><span class="spaces">  </span><span class="istickedoff">if depth &gt; 128 then</span>
+<span class="lineno">  546 </span><span class="spaces">      </span><span class="istickedoff">-- XXX pass in the include position as well</span>
+<span class="lineno">  547 </span><span class="spaces">      </span><span class="istickedoff">Cons.errN sc $ &quot;Maximum include depth exceeded&quot;</span>
+<span class="lineno">  548 </span><span class="spaces">  </span><span class="istickedoff">else if once &amp;&amp; alreadySeen then do</span>
+<span class="lineno">  549 </span><span class="spaces">      </span><span class="istickedoff">-- include_once and we've already seen this file</span>
+<span class="lineno">  550 </span><span class="spaces">      </span><span class="istickedoff">Cons.noteN sc $ &quot;Skipping already-included file \&quot;&quot; &lt;&gt;</span>
+<span class="lineno">  551 </span><span class="spaces">                      </span><span class="istickedoff">Text.pack fname' &lt;&gt; &quot;\&quot;&quot;</span>
+<span class="lineno">  552 </span><span class="spaces">      </span><span class="istickedoff">pure []</span>
+<span class="lineno">  553 </span><span class="spaces">  </span><span class="istickedoff">else do</span>
+<span class="lineno">  554 </span><span class="spaces">      </span><span class="istickedoff">seenSetInsert absoluteName seen</span>
+<span class="lineno">  555 </span><span class="spaces">      </span><span class="istickedoff">let (_current, dirs) = incpath</span>
+<span class="lineno">  556 </span><span class="spaces">          </span><span class="istickedoff">current' = takeDirectory fname'</span>
+<span class="lineno">  557 </span><span class="spaces">          </span><span class="istickedoff">incpath' = (current', dirs)</span>
+<span class="lineno">  558 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  559 </span><span class="spaces">      </span><span class="istickedoff">Cons.noteN sc $ &quot;Loading file \&quot;&quot; &lt;&gt; Text.pack fname' &lt;&gt; &quot;\&quot;&quot;</span>
+<span class="lineno">  560 </span><span class="spaces">      </span><span class="istickedoff">ftext &lt;- TextIO.readFile fname'</span>
+<span class="lineno">  561 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  562 </span><span class="spaces">      </span><span class="istickedoff">stmts0 &lt;- wrapDir current' $ readAnyIO sc fname ftext &quot;end-of-file&quot; parseModule</span>
+<span class="lineno">  563 </span><span class="spaces">      </span><span class="istickedoff">stmts1 &lt;- resolveIncludes sc (depth + 1) seen incpath' <span class="nottickedoff">opts</span> <span class="nottickedoff">ppopts</span> Inc.processStmts stmts0</span>
+<span class="lineno">  564 </span><span class="spaces">      </span><span class="istickedoff">Subshells.processStmts sc stmts1</span></span>
+<span class="lineno">  565 </span>
+<span class="lineno">  566 </span>-- | Find a file, potentially looking in a list of multiple search paths (as
+<span class="lineno">  567 </span>-- specified via the @SAW_IMPORT_PATH@ environment variable or
+<span class="lineno">  568 </span>-- @-i@/@--import-path@ command-line options). If the file was successfully
+<span class="lineno">  569 </span>-- found, load it. If not, fail by returning `Left`.
+<span class="lineno">  570 </span>findAndLoadFile ::
+<span class="lineno">  571 </span>    SharedContext -&gt; Options -&gt; PPS.Opts -&gt;
+<span class="lineno">  572 </span>    Ty.TCIncremental -&gt; FilePath -&gt;
+<span class="lineno">  573 </span>    IO ([Stmt], Ty.TCIncremental)
+<span class="lineno">  574 </span><span class="decl"><span class="istickedoff">findAndLoadFile sc opts ppopts tcenv fp = do</span>
+<span class="lineno">  575 </span><span class="spaces">  </span><span class="istickedoff">let depth = 0</span>
+<span class="lineno">  576 </span><span class="spaces">  </span><span class="istickedoff">seen &lt;- emptySeenSet</span>
+<span class="lineno">  577 </span><span class="spaces">  </span><span class="istickedoff">let incpath = (&quot;.&quot;, Options.importPath opts)</span>
+<span class="lineno">  578 </span><span class="spaces">      </span><span class="istickedoff">once = False</span>
+<span class="lineno">  579 </span><span class="spaces">  </span><span class="istickedoff">stmts &lt;- includeFile sc depth seen incpath <span class="nottickedoff">opts</span> <span class="nottickedoff">ppopts</span> fp once</span>
+<span class="lineno">  580 </span><span class="spaces">  </span><span class="istickedoff">dispatchTyMsgs sc $ Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts</span></span>
 
 </pre>
 </body>
