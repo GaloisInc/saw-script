@@ -559,9 +559,8 @@ includeFile sc depth seen incpath opts ppopts fname once = do
       Cons.noteN sc $ "Loading file \"" <> Text.pack fname' <> "\""
       ftext <- TextIO.readFile fname'
 
-      stmts0 <- wrapDir current' $ readAnyIO sc fname ftext "end-of-file" parseModule
-      stmts1 <- resolveIncludes sc (depth + 1) seen incpath' opts ppopts Inc.processStmts stmts0
-      Subshells.processStmts sc stmts1
+      stmts <- wrapDir current' $ readAnyIO sc fname ftext "end-of-file" parseModule
+      resolveIncludes sc (depth + 1) seen incpath' opts ppopts Inc.processStmts stmts
 
 -- | Find a file, potentially looking in a list of multiple search paths (as
 -- specified via the @SAW_IMPORT_PATH@ environment variable or
@@ -576,5 +575,6 @@ findAndLoadFile sc opts ppopts tcenv fp = do
   seen <- emptySeenSet
   let incpath = (".", Options.importPath opts)
       once = False
-  stmts <- includeFile sc depth seen incpath opts ppopts fp once
-  dispatchTyMsgs sc $ Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts
+  stmts0 <- includeFile sc depth seen incpath opts ppopts fp once
+  stmts1 <- Subshells.processStmts sc stmts0
+  dispatchTyMsgs sc $ Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts1
