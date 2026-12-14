@@ -578,25 +578,25 @@ span.spaces    { background: white }
 <span class="lineno">  559 </span><span class="spaces">      </span><span class="istickedoff">Cons.noteN sc $ &quot;Loading file \&quot;&quot; &lt;&gt; Text.pack fname' &lt;&gt; &quot;\&quot;&quot;</span>
 <span class="lineno">  560 </span><span class="spaces">      </span><span class="istickedoff">ftext &lt;- TextIO.readFile fname'</span>
 <span class="lineno">  561 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno">  562 </span><span class="spaces">      </span><span class="istickedoff">stmts0 &lt;- wrapDir current' $ readAnyIO sc fname ftext &quot;end-of-file&quot; parseModule</span>
-<span class="lineno">  563 </span><span class="spaces">      </span><span class="istickedoff">stmts1 &lt;- resolveIncludes sc (depth + 1) seen incpath' <span class="nottickedoff">opts</span> <span class="nottickedoff">ppopts</span> Inc.processStmts stmts0</span>
-<span class="lineno">  564 </span><span class="spaces">      </span><span class="istickedoff">Subshells.processStmts sc stmts1</span></span>
-<span class="lineno">  565 </span>
-<span class="lineno">  566 </span>-- | Find a file, potentially looking in a list of multiple search paths (as
-<span class="lineno">  567 </span>-- specified via the @SAW_IMPORT_PATH@ environment variable or
-<span class="lineno">  568 </span>-- @-i@/@--import-path@ command-line options). If the file was successfully
-<span class="lineno">  569 </span>-- found, load it. If not, fail by returning `Left`.
-<span class="lineno">  570 </span>findAndLoadFile ::
-<span class="lineno">  571 </span>    SharedContext -&gt; Options -&gt; PPS.Opts -&gt;
-<span class="lineno">  572 </span>    Ty.TCIncremental -&gt; FilePath -&gt;
-<span class="lineno">  573 </span>    IO ([Stmt], Ty.TCIncremental)
-<span class="lineno">  574 </span><span class="decl"><span class="istickedoff">findAndLoadFile sc opts ppopts tcenv fp = do</span>
-<span class="lineno">  575 </span><span class="spaces">  </span><span class="istickedoff">let depth = 0</span>
-<span class="lineno">  576 </span><span class="spaces">  </span><span class="istickedoff">seen &lt;- emptySeenSet</span>
-<span class="lineno">  577 </span><span class="spaces">  </span><span class="istickedoff">let incpath = (&quot;.&quot;, Options.importPath opts)</span>
-<span class="lineno">  578 </span><span class="spaces">      </span><span class="istickedoff">once = False</span>
-<span class="lineno">  579 </span><span class="spaces">  </span><span class="istickedoff">stmts &lt;- includeFile sc depth seen incpath <span class="nottickedoff">opts</span> <span class="nottickedoff">ppopts</span> fp once</span>
-<span class="lineno">  580 </span><span class="spaces">  </span><span class="istickedoff">dispatchTyMsgs sc $ Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts</span></span>
+<span class="lineno">  562 </span><span class="spaces">      </span><span class="istickedoff">stmts &lt;- wrapDir current' $ readAnyIO sc fname ftext &quot;end-of-file&quot; parseModule</span>
+<span class="lineno">  563 </span><span class="spaces">      </span><span class="istickedoff">resolveIncludes sc (depth + 1) seen incpath' <span class="nottickedoff">opts</span> <span class="nottickedoff">ppopts</span> Inc.processStmts stmts</span></span>
+<span class="lineno">  564 </span>
+<span class="lineno">  565 </span>-- | Find a file, potentially looking in a list of multiple search paths (as
+<span class="lineno">  566 </span>-- specified via the @SAW_IMPORT_PATH@ environment variable or
+<span class="lineno">  567 </span>-- @-i@/@--import-path@ command-line options). If the file was successfully
+<span class="lineno">  568 </span>-- found, load it. If not, fail by returning `Left`.
+<span class="lineno">  569 </span>findAndLoadFile ::
+<span class="lineno">  570 </span>    SharedContext -&gt; Options -&gt; PPS.Opts -&gt;
+<span class="lineno">  571 </span>    Ty.TCIncremental -&gt; FilePath -&gt;
+<span class="lineno">  572 </span>    IO ([Stmt], Ty.TCIncremental)
+<span class="lineno">  573 </span><span class="decl"><span class="istickedoff">findAndLoadFile sc opts ppopts tcenv fp = do</span>
+<span class="lineno">  574 </span><span class="spaces">  </span><span class="istickedoff">let depth = 0</span>
+<span class="lineno">  575 </span><span class="spaces">  </span><span class="istickedoff">seen &lt;- emptySeenSet</span>
+<span class="lineno">  576 </span><span class="spaces">  </span><span class="istickedoff">let incpath = (&quot;.&quot;, Options.importPath opts)</span>
+<span class="lineno">  577 </span><span class="spaces">      </span><span class="istickedoff">once = False</span>
+<span class="lineno">  578 </span><span class="spaces">  </span><span class="istickedoff">stmts0 &lt;- includeFile sc depth seen incpath <span class="nottickedoff">opts</span> <span class="nottickedoff">ppopts</span> fp once</span>
+<span class="lineno">  579 </span><span class="spaces">  </span><span class="istickedoff">stmts1 &lt;- Subshells.processStmts sc stmts0</span>
+<span class="lineno">  580 </span><span class="spaces">  </span><span class="istickedoff">dispatchTyMsgs sc $ Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts1</span></span>
 
 </pre>
 </body>

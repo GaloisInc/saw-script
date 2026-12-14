@@ -169,8 +169,8 @@ span.spaces    { background: white }
 <span class="lineno">  150 </span><span class="spaces">    </span><span class="istickedoff">putStrLn cwd</span></span>
 <span class="lineno">  151 </span>
 <span class="lineno">  152 </span>quitCmd :: REPL ()
-<span class="lineno">  153 </span><span class="decl"><span class="nottickedoff">quitCmd =</span>
-<span class="lineno">  154 </span><span class="spaces">    </span><span class="nottickedoff">modify (\st -&gt; st { rContinue = False })</span></span>
+<span class="lineno">  153 </span><span class="decl"><span class="istickedoff">quitCmd =</span>
+<span class="lineno">  154 </span><span class="spaces">    </span><span class="istickedoff">modify (\st -&gt; st { rContinue = False })</span></span>
 <span class="lineno">  155 </span>
 <span class="lineno">  156 </span>searchCmd :: Text -&gt; REPL ()
 <span class="lineno">  157 </span><span class="decl"><span class="istickedoff">searchCmd str</span>
@@ -402,7 +402,7 @@ span.spaces    { background: white }
 <span class="lineno">  383 </span>commandList :: [CommandDescr]
 <span class="lineno">  384 </span><span class="decl"><span class="istickedoff">commandList  =</span>
 <span class="lineno">  385 </span><span class="spaces">  </span><span class="istickedoff">nbCommandList ++</span>
-<span class="lineno">  386 </span><span class="spaces">  </span><span class="istickedoff">[ CommandDescr &quot;:quit&quot; []   <span class="nottickedoff">(NoArg quitCmd)</span></span>
+<span class="lineno">  386 </span><span class="spaces">  </span><span class="istickedoff">[ CommandDescr &quot;:quit&quot; []   (NoArg quitCmd)</span>
 <span class="lineno">  387 </span><span class="spaces">    </span><span class="istickedoff"><span class="nottickedoff">&quot;exit the REPL&quot;</span></span>
 <span class="lineno">  388 </span><span class="spaces">  </span><span class="istickedoff">, CommandDescr &quot;:cd&quot;   []   <span class="nottickedoff">(FilenameArg cdCmd)</span></span>
 <span class="lineno">  389 </span><span class="spaces">    </span><span class="istickedoff"><span class="nottickedoff">&quot;set the current working directory&quot;</span></span>
