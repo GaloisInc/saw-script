@@ -439,7 +439,6 @@ readExpression sc opts ppopts fileName tcenv str = do
   pure (schema, expr')
 
 -- | Read statements from a string. This is used by the REPL evaluator.
---   Doesn't run the typechecker (yet).
 --
 --   May produce more than one statement if the statement given is an
 --   @include@.
@@ -521,7 +520,6 @@ locateFile sc (current, rawdirs) file = do
       return $ normalise fname
 
 -- | Load the 'Stmt's in a @.saw@ file.
---   Doesn't run the typechecker (yet).
 includeFile ::
     SharedContext -> 
     Int -> SeenSet -> IncludePath -> Options -> PPS.Opts -> FilePath -> Bool -> IO [Stmt]
@@ -569,8 +567,6 @@ includeFile sc depth seen incpath opts ppopts fname once = do
 -- specified via the @SAW_IMPORT_PATH@ environment variable or
 -- @-i@/@--import-path@ command-line options). If the file was successfully
 -- found, load it. If not, fail by returning `Left`.
---
--- Doesn't run the typechecker (yet).
 findAndLoadFile ::
     SharedContext -> Options -> PPS.Opts ->
     Ty.TCIncremental -> FilePath ->
