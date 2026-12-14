@@ -23,6 +23,9 @@ This release supports [version
 
 ## Bug Fixes
 
+* The `dump_file_AST` and `parser_printer_roundtrip` builtins no longer
+  accept ill-typed SAWScript files.
+
 * Unresolved unification variables from the typechecker no longer leak
   into subshells.
 

@@ -412,19 +412,24 @@ executeSAWScriptText str = exceptionProtect $ do
   ppopts <- getPPOpts
   let sc = rwSharedContext rw
       opts = roOptions ro
+  tcenv0 <- getTCIncremental
+  ctx <- do
+      ps <- getProofState
+      case ps of
+          Nothing -> pure Ty.InTopLevel
+          Just _ -> pure Ty.InProofScript
   -- XXX: for now use liftTopLevel as well as liftIO to make sure this uses
   -- TopLevel's MonadIO instance and therefore goes through the exception goo
   -- in Value.hs. That will make sure stack traces get printed from anything
   -- that blows up in the loader. (Note that while by default stack traces
   -- from here aren't particularly interesting, we might be in a nested REPL.)
-  stmts <- liftTopLevel $ liftIO $
-          Loader.readREPLTextUnchecked sc opts ppopts replFileName str
-  tcenv <- getTCIncremental
+  (stmts, tcenv1) <- liftTopLevel $ liftIO $
+          Loader.readREPLText sc opts ppopts replFileName tcenv0 ctx str
   mbPst <- getProofState
-  tcenv' <- case mbPst of
-      Nothing -> liftTopLevel (interpretReplStmts tlhook pshook tcenv stmts)
-      Just _  -> liftProofScript (interpretReplStmts tlhook pshook tcenv stmts)
-  putTCIncremental tcenv'
+  tcenv2 <- case mbPst of
+      Nothing -> liftTopLevel (interpretReplStmts tlhook pshook tcenv1 stmts)
+      Just _  -> liftProofScript (interpretReplStmts tlhook pshook tcenv1 stmts)
+  putTCIncremental tcenv2
 
 
 ------------------------------------------------------------

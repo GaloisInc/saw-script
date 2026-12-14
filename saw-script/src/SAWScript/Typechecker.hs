@@ -21,6 +21,7 @@ module SAWScript.Typechecker
     , StmtContext(..)
     , checkDecl
     , checkStmt
+    , checkStmts
     , typesMatch
     , checkBuiltin
     , checkTypedef
@@ -3624,6 +3625,30 @@ checkStmt ppopts incr ctx stmt =
             InProofScript -> TyCon prov ProofScript
     in
     runTI ppopts incr (inferSingleStmt prov ctxtype stmt)
+
+-- | Check a list of statements. (This is an external interface.)
+--
+--   The arguments are:
+--   - the prettyprinter options
+--   - the typechecker state
+--   - the monad we're checking the statement in (only the REPL monads)
+--   - the statements
+--
+checkStmts ::
+    PPS.Opts ->
+    TCIncremental ->
+    StmtContext ->
+    [Stmt] ->
+    FullResult [Stmt]
+checkStmts ppopts incr ctx stmts =
+    -- FUTURE: move the loop inside runTI, it's ugly here
+    case stmts of
+        [] -> ([], ([], incr))
+        stmt : more  ->
+            let (msgs1, (stmt', incr')) = checkStmt ppopts incr ctx stmt
+                (msgs2, (more', incr'')) = checkStmts ppopts incr' ctx more
+            in
+            (msgs1 ++ msgs2, (stmt' : more', incr''))
 
 -- | Check a single declaration. (This is an external interface.)
 --

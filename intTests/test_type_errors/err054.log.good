@@ -5,4 +5,19 @@ do { let rebindable e = 3; return (); };
 err054.saw:15:6-15:26: It is only allowed at the syntactic top level
 do { let rebindable e = 3; return (); };
      ^^^^^^^^^^^^^^^^^^^^
+err054.saw:16:15-16:37: Error: Invalid use of 'rebindable'
+let f0 = do { let rebindable f0' = 3; return (); };
+              ^^^^^^^^^^^^^^^^^^^^^^
+err054.saw:16:15-16:37: It is only allowed at the syntactic top level
+let f0 = do { let rebindable f0' = 3; return (); };
+              ^^^^^^^^^^^^^^^^^^^^^^
+err054.saw:17:18-17:40: Error: Invalid use of 'rebindable'
+let f1 () = do { let rebindable f1' = 3; return (); };
+                 ^^^^^^^^^^^^^^^^^^^^^^
+err054.saw:17:18-17:40: It is only allowed at the syntactic top level
+let f1 () = do { let rebindable f1' = 3; return (); };
+                 ^^^^^^^^^^^^^^^^^^^^^^
+err054.saw:24:16-24:18: Error: Cannot rebind f2: Polymorphic objects cannot be rebound
+let rebindable f2 y = return y;
+               ^^
 FAILED

@@ -2,4 +2,13 @@ Note: Loading file "err048.saw"
 err048.saw:10:5-10:10: Error: Only functions may be recursive.
 rec x = 3;
     ^^^^^
+err048.saw:12:5-12:10: Error: Only functions may be recursive.
+rec y = y;
+    ^^^^^
+err048.saw:15:5-15:11: Error: Only functions may be recursive.
+and f' = 3;
+    ^^^^^^
+err048.saw:18:5-18:13: Error: Only functions may be recursive.
+and g' = g 3;
+    ^^^^^^^^
 FAILED
