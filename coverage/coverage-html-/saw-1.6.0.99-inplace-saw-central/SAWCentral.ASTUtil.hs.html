@@ -166,7 +166,7 @@ span.spaces    { background: white }
 <span class="lineno">  147 </span><span class="spaces">            </span><span class="istickedoff">namedParams' = substituteTyVars <span class="nottickedoff">tyenv</span> namedParams</span>
 <span class="lineno">  148 </span><span class="spaces">            </span><span class="istickedoff">ret' = substituteTyVars tyenv ret</span>
 <span class="lineno">  149 </span><span class="spaces">        </span><span class="istickedoff">in</span>
-<span class="lineno">  150 </span><span class="spaces">        </span><span class="istickedoff">TyFunc pos <span class="nottickedoff">nameinfo</span> params' namedParams' ret'</span>
+<span class="lineno">  150 </span><span class="spaces">        </span><span class="istickedoff">TyFunc pos nameinfo params' namedParams' ret'</span>
 <span class="lineno">  151 </span><span class="spaces">    </span><span class="istickedoff">TyVar _ n           -&gt;</span>
 <span class="lineno">  152 </span><span class="spaces">        </span><span class="istickedoff">case ScopedMap.lookup n tyenv of</span>
 <span class="lineno">  153 </span><span class="spaces">            </span><span class="istickedoff">Nothing -&gt; <span class="nottickedoff">ty</span></span>

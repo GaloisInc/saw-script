@@ -2822,7 +2822,7 @@ span.spaces    { background: white }
 <span class="lineno"> 2803 </span><span class="spaces">        </span><span class="istickedoff">Nothing -&gt; e</span>
 <span class="lineno"> 2804 </span><span class="spaces">        </span><span class="istickedoff">Just ty -&gt; TSig <span class="nottickedoff">(maxSpan' ty e)</span> e ty</span>
 <span class="lineno"> 2805 </span><span class="spaces">  </span><span class="istickedoff">e' &lt;- buildFunction fun' params e'</span>
-<span class="lineno"> 2806 </span><span class="spaces">  </span><span class="istickedoff">Right $ Decl (maxSpan' fun e) fun Nothing e'</span></span>
+<span class="lineno"> 2806 </span><span class="spaces">  </span><span class="istickedoff">Right $ Decl (maxSpan' fun e) fun <span class="nottickedoff">Nothing</span> e'</span></span>
 <span class="lineno"> 2807 </span>
 <span class="lineno"> 2808 </span>-- | Construct a function body from a parameter list and base body
 <span class="lineno"> 2809 </span>--   expression. We store all functions as lambdas, so this takes the

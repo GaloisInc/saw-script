@@ -383,7 +383,7 @@ span.spaces    { background: white }
 <span class="lineno">  364 </span>--   tidier) then pull the info out in the one case we care about it
 <span class="lineno">  365 </span>--   and discard it otherwise, before lowering to the AST.
 <span class="lineno">  366 </span>noNames :: NamedParamInfo
-<span class="lineno">  367 </span><span class="decl"><span class="nottickedoff">noNames = NamedParamInfo 0 []</span></span>
+<span class="lineno">  367 </span><span class="decl"><span class="istickedoff">noNames = NamedParamInfo 0 []</span></span>
 <span class="lineno">  368 </span>
 <span class="lineno">  369 </span>-- | Allow splicing two `NamedParamInfo` values together with `&lt;&gt;`.
 <span class="lineno">  370 </span>instance <span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff">Semigroup NamedParamInfo</span></span></span></span> where
@@ -985,7 +985,7 @@ span.spaces    { background: white }
 <span class="lineno">  966 </span>prettyPattern :: Pattern -&gt; PPS.Doc
 <span class="lineno">  967 </span><span class="decl"><span class="istickedoff">prettyPattern pat =</span>
 <span class="lineno">  968 </span><span class="spaces">    </span><span class="istickedoff">let prettyArg name' mty = case mty of</span>
-<span class="lineno">  969 </span><span class="spaces">          </span><span class="istickedoff">Nothing -&gt; name'</span>
+<span class="lineno">  969 </span><span class="spaces">          </span><span class="istickedoff">Nothing -&gt; <span class="nottickedoff">name'</span></span>
 <span class="lineno">  970 </span><span class="spaces">          </span><span class="istickedoff">Just ty -&gt; PP.parens $ name' &lt;+&gt; PP.colon &lt;+&gt; prettyType ty</span>
 <span class="lineno">  971 </span><span class="spaces">    </span><span class="istickedoff">in   </span>
 <span class="lineno">  972 </span><span class="spaces">    </span><span class="istickedoff">case pat of</span>

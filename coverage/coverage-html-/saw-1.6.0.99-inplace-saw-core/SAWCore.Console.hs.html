@@ -1002,7 +1002,7 @@ span.spaces    { background: white }
 <span class="lineno">  983 </span><span class="decl"><span class="istickedoff">noteN sc msg = say sc MsgIsReady $ &quot;Note: &quot; &lt;&gt; msg</span></span>
 <span class="lineno">  984 </span>
 <span class="lineno">  985 </span>noteP :: SharedContext -&gt; IsPosition pos =&gt; pos -&gt; Text -&gt; IO ()
-<span class="lineno">  986 </span><span class="decl"><span class="nottickedoff">noteP sc pos msg = say sc MsgIsReady $ addPos pos $ &quot;Note: &quot; &lt;&gt; msg</span></span>
+<span class="lineno">  986 </span><span class="decl"><span class="istickedoff">noteP sc pos msg = say sc MsgIsReady $ addPos pos $ &quot;Note: &quot; &lt;&gt; msg</span></span>
 <span class="lineno">  987 </span>
 <span class="lineno">  988 </span>consoleInternalNoteX :: SharedContext -&gt; Text -&gt; IO ()
 <span class="lineno">  989 </span><span class="decl"><span class="nottickedoff">consoleInternalNoteX sc msg = say sc MsgNeedsPos $ &quot;Note: &quot; &lt;&gt; msg</span></span>
@@ -1010,10 +1010,10 @@ span.spaces    { background: white }
 <span class="lineno">  991 </span>-- Comments
 <span class="lineno">  992 </span>
 <span class="lineno">  993 </span>commentN :: SharedContext -&gt; Text -&gt; IO ()
-<span class="lineno">  994 </span><span class="decl"><span class="nottickedoff">commentN sc msg = say sc MsgIsReady msg</span></span>
+<span class="lineno">  994 </span><span class="decl"><span class="istickedoff">commentN sc msg = say sc MsgIsReady msg</span></span>
 <span class="lineno">  995 </span>
 <span class="lineno">  996 </span>commentP :: IsPosition pos =&gt; SharedContext -&gt; pos -&gt; Text -&gt; IO ()
-<span class="lineno">  997 </span><span class="decl"><span class="nottickedoff">commentP sc pos msg = say sc MsgIsReady $ addPos pos msg</span></span>
+<span class="lineno">  997 </span><span class="decl"><span class="istickedoff">commentP sc pos msg = say sc MsgIsReady $ addPos pos msg</span></span>
 <span class="lineno">  998 </span>
 <span class="lineno">  999 </span>consoleInternalCommentX :: SharedContext -&gt; Text -&gt; IO ()
 <span class="lineno"> 1000 </span><span class="decl"><span class="nottickedoff">consoleInternalCommentX sc msg = say sc MsgNeedsPos msg</span></span>
@@ -1070,16 +1070,16 @@ span.spaces    { background: white }
 <span class="lineno"> 1051 </span><span class="decl"><span class="nottickedoff">noteN' sc msg = noteN sc =&lt;&lt; render sc msg</span></span>
 <span class="lineno"> 1052 </span>
 <span class="lineno"> 1053 </span>noteP' :: IsPosition pos =&gt; SharedContext -&gt; pos -&gt; PPS.Doc -&gt; IO ()
-<span class="lineno"> 1054 </span><span class="decl"><span class="nottickedoff">noteP' sc pos msg = noteP sc pos =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1054 </span><span class="decl"><span class="istickedoff">noteP' sc pos msg = noteP sc pos =&lt;&lt; render sc msg</span></span>
 <span class="lineno"> 1055 </span>
 <span class="lineno"> 1056 </span>consoleInternalNoteX' :: SharedContext -&gt; PPS.Doc -&gt; IO ()
 <span class="lineno"> 1057 </span><span class="decl"><span class="nottickedoff">consoleInternalNoteX' sc msg = consoleInternalNoteX sc =&lt;&lt; render sc msg</span></span>
 <span class="lineno"> 1058 </span>
 <span class="lineno"> 1059 </span>commentN' :: SharedContext -&gt; PPS.Doc -&gt; IO ()
-<span class="lineno"> 1060 </span><span class="decl"><span class="nottickedoff">commentN' sc msg = commentN sc =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1060 </span><span class="decl"><span class="istickedoff">commentN' sc msg = commentN sc =&lt;&lt; render sc msg</span></span>
 <span class="lineno"> 1061 </span>
 <span class="lineno"> 1062 </span>commentP' :: IsPosition pos =&gt; SharedContext -&gt; pos -&gt; PPS.Doc -&gt; IO ()
-<span class="lineno"> 1063 </span><span class="decl"><span class="nottickedoff">commentP' sc pos msg = commentP sc pos =&lt;&lt; render sc msg</span></span>
+<span class="lineno"> 1063 </span><span class="decl"><span class="istickedoff">commentP' sc pos msg = commentP sc pos =&lt;&lt; render sc msg</span></span>
 <span class="lineno"> 1064 </span>
 <span class="lineno"> 1065 </span>consoleInternalCommentX' :: SharedContext -&gt; PPS.Doc -&gt; IO ()
 <span class="lineno"> 1066 </span><span class="decl"><span class="nottickedoff">consoleInternalCommentX' sc msg = consoleInternalCommentX sc =&lt;&lt; render sc msg</span></span>
