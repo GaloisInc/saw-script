@@ -844,7 +844,7 @@ mkCryptolModule sc m =
 --     "magic bind").
 --
 --     The code that does this in the SAWScript interpreter is in
---     @extendEnv@, which currently lives in Value.hs.
+--     @extendEnv@.
 --
 --   NOTE RE CALLS TO THIS: Three SAWScript variants get us here:
 --
