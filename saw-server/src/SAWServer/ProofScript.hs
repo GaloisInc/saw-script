@@ -41,7 +41,7 @@ import SAWServer.SAWServer
       setServerVal,
       getServerVal,
       getSimpset,
-      sawBIC,
+      sawTopLevelRO,
       sawTopLevelRW)
 import SAWServer.CryptolExpression ( CryptolModuleException(..), getTypedTermOfCExp )
 import SAWServer.Exceptions ( notASimpset )
@@ -259,9 +259,9 @@ prove params = do
   state <- Argo.getState
   fileReader <- Argo.getFileReader
   let cenv = SV.rwGetCryptolEnv (view sawTopLevelRW state)
-      bic = view sawBIC state
+      ro = view sawTopLevelRO state
   cexp <- getCryptolExpr (ppGoal params)
-  (eterm, warnings) <- liftIO $ getTypedTermOfCExp fileReader (SV.biSharedContext bic) cenv cexp
+  (eterm, warnings) <- liftIO $ getTypedTermOfCExp fileReader (SV.roSharedContext ro) cenv cexp
   t <- case eterm of
          Right t -> return t -- TODO: report warnings
          Left err -> throw $ CryptolModuleException err warnings
@@ -303,9 +303,8 @@ interpretProofScript (ProofScript ts) = go ts
             W4_Z3 unints          -> return $ SB.w4_unint_z3 unints
         go [Trivial]                  = return $ SB.trivial
         go [Admit]                    = return $ SB.assumeUnsat -- TODO: admit
-        go [Quickcheck n]             = tl $ do
-          sc <- SV.getSharedContext
-          return $ SB.quickcheckGoal sc n
+        go [Quickcheck n]             = tl $
+          return $ SB.quickcheckGoal n
         go (BetaReduceGoal : rest)    = do
           m <- go rest
           return (SB.beta_reduce_goal >> m)

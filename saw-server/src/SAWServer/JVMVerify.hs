@@ -15,15 +15,15 @@ import qualified SAWCentral.Position as Pos
 import SAWCentral.Crucible.JVM.Builtins
     ( jvm_unsafe_assume_spec, jvm_verify )
 import SAWCentral.JavaType (JavaType(..))
-import SAWCentral.Value (rwGetCryptolEnv)
+import SAWCentral.Value (rwGetCryptolEnv, roSharedContext)
 
 import qualified Argo
 import qualified Argo.Doc as Doc
 import SAWServer.SAWServer
     ( SAWState,
       SAWTask(JVMSetup),
-      sawBIC,
       sawTask,
+      sawTopLevelRO,
       sawTopLevelRW,
       pushTask,
       dropTask,
@@ -51,13 +51,13 @@ jvmVerifyAssume mode (VerifyParams className fun lemmaNames checkSat contract sc
          do pushTask (JVMSetup lemmaName)
             state <- Argo.getState
             cls <- getJVMClass className
-            let bic = view sawBIC state
+            let sc = roSharedContext (view sawTopLevelRO state)
                 cenv = rwGetCryptolEnv (view sawTopLevelRW state)
             fileReader <- Argo.getFileReader
             ghostEnv <- Map.fromList <$> getGhosts
             -- XXX: we ought to be able to do better than this
             let srcPos = Pos.PosInternal "SAWServer"
-            setup <- compileJVMContract fileReader bic ghostEnv cenv <$> traverse getCryptolExpr contract
+            setup <- compileJVMContract fileReader sc ghostEnv cenv <$> traverse getCryptolExpr contract
             let setup' = Pos.WithPos srcPos setup
             res <- case mode of
               VerifyContract -> do

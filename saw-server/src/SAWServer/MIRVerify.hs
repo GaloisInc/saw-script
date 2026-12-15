@@ -17,16 +17,16 @@ import CryptolServer.Data.Expression (Expression)
 import qualified SAWCentral.Position as Pos
 import SAWCentral.Crucible.MIR.Builtins
     ( mir_unsafe_assume_spec, mir_verify )
-import SAWCentral.Value (rwGetCryptolEnv)
+import SAWCentral.Value (rwGetCryptolEnv, roSharedContext)
 
 import qualified Argo
 import qualified Argo.Doc as Doc
 import SAWServer.SAWServer
     ( SAWState,
       SAWTask(MIRSetup),
-      sawBIC,
       sawEnv,
       sawTask,
+      sawTopLevelRO,
       sawTopLevelRW,
       pushTask,
       dropTask,
@@ -55,14 +55,14 @@ mirVerifyAssume mode (VerifyParams modName fun lemmaNames checkSat contract scri
          do pushTask (MIRSetup lemmaName)
             state <- Argo.getState
             rm <- getMIRModule modName
-            let bic = view sawBIC state
+            let sc = roSharedContext (view sawTopLevelRO state)
                 cenv = rwGetCryptolEnv (view sawTopLevelRW state)
                 sawenv = view sawEnv state
             fileReader <- Argo.getFileReader
             ghostEnv <- Map.fromList <$> getGhosts
             -- XXX: we ought to be able to do better than this
             let srcPos = Pos.PosInternal "SAWServer"
-            setup <- compileMIRContract fileReader bic ghostEnv cenv sawenv <$>
+            setup <- compileMIRContract fileReader sc ghostEnv cenv sawenv <$>
                      bitraverse (traverse getCryptolExpr) getCryptolExpr contract
             let setup' = Pos.WithPos srcPos setup
             res <- case mode of

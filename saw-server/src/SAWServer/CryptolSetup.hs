@@ -18,14 +18,14 @@ import qualified Data.Text as T
 
 import qualified Cryptol.Parser.AST as P
 import Cryptol.Utils.Ident (textToModName)
-import SAWCentral.Value (biSharedContext, rwGetCryptolEnv, rwSetCryptolEnv)
+import SAWCentral.Value (roSharedContext, rwGetCryptolEnv, rwSetCryptolEnv)
 import qualified CryptolSAWCore.CryptolEnv as CEnv
 
 import qualified Argo
 import qualified Argo.Doc as Doc
 
 -- XXX why are we importing what's theoretically the top-level interface from inside?
-import SAWServer.SAWServer ( SAWState, sawBIC, sawTopLevelRW )
+import SAWServer.SAWServer ( SAWState, sawTopLevelRO, sawTopLevelRW )
 import SAWServer.Exceptions ( cryptolError )
 import SAWServer.OK ( OK, ok )
 
@@ -35,7 +35,7 @@ cryptolLoadModuleDescr =
 
 cryptolLoadModule :: CryptolLoadModuleParams -> Argo.Command SAWState OK
 cryptolLoadModule (CryptolLoadModuleParams modName) =
-  do sc <- biSharedContext . view sawBIC <$> Argo.getState
+  do sc <- roSharedContext . view sawTopLevelRO <$> Argo.getState
      rw <- view sawTopLevelRW <$> Argo.getState
      let cenv = rwGetCryptolEnv rw
      let qual = Nothing -- TODO add field to params
@@ -71,7 +71,7 @@ cryptolLoadFileDescr =
 
 cryptolLoadFile :: CryptolLoadFileParams -> Argo.Command SAWState OK
 cryptolLoadFile (CryptolLoadFileParams fileName) =
-  do sc <- biSharedContext . view sawBIC <$> Argo.getState
+  do sc <- roSharedContext . view sawTopLevelRO <$> Argo.getState
      rw <- view sawTopLevelRW <$> Argo.getState
      let cenv = rwGetCryptolEnv rw
      let qual = Nothing -- TODO add field to params

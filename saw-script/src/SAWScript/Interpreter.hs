@@ -1622,16 +1622,31 @@ buildTopLevelEnv opts scriptArgv tlhook pshook = do
                    , roInitWorkDir = currDir
                    , roBasicSS = ss
                    }
-       let bic = BuiltinContext {
-                   biSharedContext = sc
-                 , biBasicSS = ss
-                 }
        ce0 <- CEnv.initCryptolEnv sc
 
        jvmTrans <- CJ.mkInitialJVMContext halloc
 
+       -- `?rcx` is threaded through much of the interpreter as an
+       -- implicit argument in order to capture the subshell hook
+       -- functions. They can't live in `TopLevel` as long as that
+       -- lives in saw-central, because they need to mention the
+       -- `TCIncremental` type, which isn't available there. See
+       -- the definition of `RunCtx`.
+       --
+       -- `?basicSS` is passed down into the primitives table (only)
+       -- as an implicit argument, because the primitive embedding
+       -- scheme is unable to extract it from `TopLevelRO`. The
+       -- SAWScript @basic_ss@ value is a pure plain value in the
+       -- SAWScript type system, which means it has no access to the
+       -- interpreter state in `TopLevel`. (While it's possible to
+       -- embed /functions/ in `TopLevel` as "pure" values in
+       -- SAWScript, the mechanism by which that operates only works
+       -- for functions, not plain values.) Therefore we need this
+       -- hack to make the value available.
+       --
        let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
-       let (environ, tcenv) = primEnviron opts bic ce0
+       let ?basicSS = ss
+       let (environ, tcenv) = primEnviron ce0
 
        let rw0 = TopLevelRW
                    { rwEnviron = environ
@@ -3212,28 +3227,30 @@ print_value v = do
   v' <- liftIO $ ppValue sc v
   printOutLnTop Info (Text.unpack v')
 
-dump_file_AST :: (?rcx :: RunCtx) =>
-    BuiltinContext -> Options -> Text -> TopLevel ()
-dump_file_AST bic opts filetxt = do
+dump_file_AST :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
+    Text -> TopLevel ()
+dump_file_AST filetxt = do
     sc <- getSharedContext
+    opts <- getOptions
     ppopts <- getPPOpts
     ce <- getCryptolEnv
     liftIO $ do
-        let (_, tcenv) = primEnviron opts bic ce
+        let (_, tcenv) = primEnviron ce
         let file = Text.unpack filetxt
         (stmts, _tcenv') <- Loader.findAndLoadFile sc opts ppopts tcenv file
         let dump = Dump.list $ map ASTDump.dumpStmt stmts
         mapM_ putStrLn $ Dump.renderString dump
 
-parser_printer_roundtrip :: (?rcx :: RunCtx) =>
-    BuiltinContext -> Options -> Text -> TopLevel ()
-parser_printer_roundtrip bic opts filetxt = do
+parser_printer_roundtrip :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
+    Text -> TopLevel ()
+parser_printer_roundtrip filetxt = do
     sc <- getSharedContext
+    opts <- getOptions
     ppopts <- getPPOpts
     ce <- getCryptolEnv
     liftIO $ do
       let file = Text.unpack filetxt
-      let (_, tcenv) = primEnviron opts bic ce
+      let (_, tcenv) = primEnviron ce
       (stmts, _tcenv') <- Loader.findAndLoadFile sc opts ppopts tcenv file
       PPS.renderStdout ppopts $ SS.prettyWholeModule stmts
 
@@ -3440,8 +3457,8 @@ do_yosys_verify_sequential_sally :: Yo.YosysSequential -> Text -> TypedTerm -> [
 do_yosys_verify_sequential_sally s path q fixed =
   yosys_verify_sequential_sally s (Text.unpack path) q fixed
 
-do_load_sawcore_from_file :: BuiltinContext -> Options -> Text -> TopLevel ()
-do_load_sawcore_from_file _ _ mod_filename =
+do_load_sawcore_from_file :: Text -> TopLevel ()
+do_load_sawcore_from_file mod_filename =
   load_sawcore_from_file (Text.unpack mod_filename)
 
 do_summarize_verification_json :: Text -> TopLevel ()
@@ -3470,14 +3487,12 @@ data PrimType = PrimType {
     -- FUTURE: add doc strings for these?
 }
 
-data Primitive
-  = Primitive
-    { primitiveType :: SS.Schema
-    , primitiveRawType :: Text
-    , primitiveLife :: PrimitiveLifecycle
-    , primitiveDoc  :: [Text]
-    , primitiveFn   :: Options -> BuiltinContext -> Value
-    }
+data Primitive = Primitive {
+    primitiveType :: Text,
+    primitiveFn   :: SS.Type -> Text -> Value,
+    primitiveLife :: PrimitiveLifecycle,
+    primitiveDoc  :: [Text]
+ }
 
 -- | Primitive types, that is, builtin types used by the primitives.
 --
@@ -3556,11 +3571,7 @@ primTypes =
 --     ****************************************************************
 --
 
--- The table here needs the typechecker environment threaded through
--- it so as to check the types of the primitives and remember them.
-type RawPrimitive = TCIncremental -> ((SS.Name, Primitive), TCIncremental)
-
-rawprimitives :: (?rcx :: RunCtx) => [RawPrimitive]
+rawprimitives :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) => [(SS.Name, Primitive)]
 rawprimitives =
   [
     ------------------------------------------------------------
@@ -3817,14 +3828,14 @@ rawprimitives =
     ]
 
   , prim "dump_file_AST"       "String -> TopLevel ()"
-    (bicVal dump_file_AST)
+    (pureVal dump_file_AST)
     Current
     [ "Load a SAWScript file and dump an ugly representation of the"
     , "abstract syntax."
     ]
 
   , prim "parser_printer_roundtrip"       "String -> TopLevel ()"
-    (bicVal parser_printer_roundtrip)
+    (pureVal parser_printer_roundtrip)
     Current
     [ "Load a SAWScript file and transform the results back to the"
     , "SAWScript concrete syntax."
@@ -4695,7 +4706,7 @@ rawprimitives =
 
   , prim "load_sawcore_from_file"
     "String -> TopLevel ()"
-    (bicVal do_load_sawcore_from_file)
+    (pureVal do_load_sawcore_from_file)
     Experimental
     [ "Load a SAW core module from a file, using the concrete syntax"
     , "parser."
@@ -4720,7 +4731,7 @@ rawprimitives =
     -- Theorems and theorem statements
 
   , prim "qc_print"            "Int -> Term -> TopLevel ()"
-    (scVal' quickCheckPrintPrim)
+    (pureVal quickCheckPrintPrim)
     Current
     [ "Quick-check a term by applying it to a sequence of random inputs"
     , "and print the results. The 'Int' arg specifies how many tests to"
@@ -4913,7 +4924,7 @@ rawprimitives =
     [ "Merge two simplification sets into one." ]
 
   , prim "basic_ss"            "Simpset"
-    (bicVal $ \bic _ -> toValue (SS.TyVar (SS.TypeFromElement SS.PosInsideBuiltin SS.TyCtxExpr) "Simpset") "basic_ss" $ biBasicSS bic)
+    (pureVal $ toValue (SS.TyVar (SS.TypeFromElement SS.PosInsideBuiltin SS.TyCtxExpr) "Simpset") "basic_ss" $ ?basicSS)
     Current
     [ "A basic rewriting simplification set containing some boolean"
     , "identities and conversions relating to bitvectors, natural"
@@ -5324,7 +5335,7 @@ rawprimitives =
     -- Miscellaneous proof tactics
 
   , prim "quickcheck"          "Int -> ProofScript ()"
-    (scVal quickcheckGoal)
+    (pureVal quickcheckGoal)
     Current
     [ "Quick-check the current goal by applying it to a sequence of"
     , "random inputs. Fail the proof script if the goal returns 'False'"
@@ -6260,7 +6271,7 @@ rawprimitives =
     ]
 
   , prim "codegen"         "String -> [String] -> String -> Term -> TopLevel ()"
-    (scVal codegenSBV)
+    (pureVal codegenSBV)
     Current
     [ "Generate straight-line C code for the given term using SBV."
     , ""
@@ -8531,53 +8542,47 @@ rawprimitives =
   ]
 
   where
-    -- Note that RawPrimitive is a state transformer on TCIncremental,
-    -- and the full raw builtins table is a list of them. This is why
-    -- there's an "extra" argument `tcenv` here.
-    prim :: Text -> Text ->
-        (SS.Type -> Text -> Options -> BuiltinContext -> Value) ->
+    -- Constructor for primitives table entries. This basically
+    -- exists to avoid excess syntactic separators in the table.
+    prim ::
+        -- | Name.
+        Text ->
+        -- | Type, as a SAWScript type scheme to be parsed.
+        Text ->
+        -- | Function, embedded using one of the wrappers below.
+        (SS.Type -> Text -> Value) ->
+        -- | Lifecycle.
         PrimitiveLifecycle ->
+        -- | Doc string.
         [Text] ->
-        RawPrimitive
-    prim name ty fn lc doc tcenv = ((name, entry), tcenv')
-      where
-        entry = Primitive {
-            primitiveType = ty',
-            primitiveRawType = ty,
-            primitiveDoc  = doc,
-            primitiveFn   = fn ty'' name,
-            primitiveLife = lc
+        -- | Resulting table entry.
+        (Text, Primitive)
+    prim name ty fn lc doc = (name, entry)
+        where entry = Primitive {
+            primitiveType = ty,
+            primitiveFn   = fn,
+            primitiveLife = lc,
+            primitiveDoc  = doc
         }
-        -- Beware: errors in the type will only be detected when the
-        -- type is actually looked at by something, like :env, :t,
-        -- :search, or a direct use of the builtin. This is one of the
-        -- reasons we have a :env call in the test suite, even though
-        -- it requires maintenance for every change to the builtins.
-        -- Otherwise the panics in readBuiltinPure can go unnoticed.
-        (ty', tcenv') = Loader.readBuiltinPure name lc tcenv ty
-        ty'' = case ty' of
-            SS.Forall _ t -> t
 
-    pureVal :: forall t. IsValue t => t -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    pureVal x ty name _ _ = toValue ty name x
-
-    -- pureVal can be used for anything with an IsValue instance,
-    -- including functions and monadic functions. However, there are
-    -- two kinds of functions in TopLevel that we might embed: those
-    -- that are meant to be "pure" in SAWScript, and those that
-    -- execute in SAWScript's own TopLevel. The former need to use
-    -- funVal* instead. The IsValue instances are intended for
-    -- functions in TopLevel that execute in SAWScript TopLevel. If
-    -- you use that with a function meant to be "pure", you get a
-    -- function that returns a VTopLevel instead of executing.
+    -- Embed any ordinary Haskell function or value. Pure values
+    -- become pure SAWScript values. Monadic values are embedded as
+    -- monadic SAWScript values.
     --
-    -- XXX: come up with a clearer name for these... not to mention
-    -- pureVal... considering that it's the "pure" ones that _don't_
-    -- use pureVal...
+    -- The name is misleading. We should come up with a new one,
+    -- maybe just "embed". XXX
+    pureVal :: forall t. IsValue t => t -> SS.Type -> Text -> Value
+    pureVal x ty name = toValue ty name x
+
+    -- Embed monadic Haskell functions of up to three arguments as
+    -- "pure" functions in SAWScript. (Cases for more arguments are
+    -- easily added, but require extensive cutpaste.)
+    --
+    -- XXX: the names are misleading.
 
     funVal1 :: forall a t. (FromValue a, IsValue t) => (a -> TopLevel t)
-               -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    funVal1 f ty name _ _ =
+               -> SS.Type -> Text -> Value
+    funVal1 f ty name =
       let ty' = case ty of
             SS.TyFunc _pos (SS.NamedParamInfo 1 []) [_param] _namedParams ret -> ret
             _ -> panic "funVal1" [name <> ": Wrong type signature"]
@@ -8587,8 +8592,8 @@ rawprimitives =
           toValue ty' name <$> f (fromValue FromArgument a)
 
     funVal2 :: forall a b t. (FromValue a, FromValue b, IsValue t) => (a -> b -> TopLevel t)
-               -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    funVal2 f ty name _ _ =
+               -> SS.Type -> Text -> Value
+    funVal2 f ty name =
       let ty' = case ty of
             SS.TyFunc _pos (SS.NamedParamInfo 2 []) [_p1, _p2] _namedParams ret -> ret
             _ -> panic "funVal2" [name <> ": Wrong type signature"]
@@ -8599,8 +8604,8 @@ rawprimitives =
           toValue ty' name <$> f (fromValue FromArgument a) (fromValue FromArgument b)
 
     funVal3 :: forall a b c t. (FromValue a, FromValue b, FromValue c, IsValue t) => (a -> b -> c -> TopLevel t)
-               -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    funVal3 f ty name _ _ =
+               -> SS.Type -> Text -> Value
+    funVal3 f ty name =
       let ty' = case ty of
             SS.TyFunc _pos (SS.NamedParamInfo 3 []) [_p1, _p2, _p3] _namedParams ret -> ret
             _ -> panic "funVal3" [name <> ": Wrong type signature"]
@@ -8611,32 +8616,65 @@ rawprimitives =
         OneMorePositionalArg $ \c ->
           toValue ty' name <$> f (fromValue FromArgument a) (fromValue FromArgument b) (fromValue FromArgument c)
 
-    scVal :: forall t. IsValue t =>
-             (SharedContext -> t) -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    scVal f ty name _ bic = toValue ty name (f (biSharedContext bic))
-
-    scVal' :: forall t. IsValue t =>
-             (SharedContext -> Options -> t) -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    scVal' f ty name opts bic = toValue ty name (f (biSharedContext bic) opts)
-
-    bicVal :: forall t. IsValue t =>
-              (BuiltinContext -> Options -> t) -> SS.Type -> Text -> Options -> BuiltinContext -> Value
-    bicVal f ty name opts bic = toValue ty name (f bic opts)
-
--- The "cooked" primitives table that's been typechecked, and includes
--- the resulting typing environment.
---
--- Note: it doesn't matter what order we process the primitives in, so
--- this uses foldr because it's generally preferred in Haskell.
-primitives :: (?rcx :: RunCtx) =>
-    TCIncremental -> (Map SS.Name Primitive, TCIncremental)
-primitives tcenv0 =
-    let once rawprim (tbl, tcenv) =
-            let ((name, prim), tcenv') = rawprim tcenv in
-            let tbl' = Map.insert name prim tbl in
-            (tbl', tcenv')
+-- | "Cook" a primitive: typecheck it, and add the extra bits
+--   that go into the runtime value environment.
+cookPrimitive ::
+    Text -> Primitive -> TCIncremental ->
+    ((SS.Pos, Value, Maybe [Text]), TCIncremental)
+cookPrimitive name prim tcenv =
+    -- Typecheck the primitive and load it into the typechecker state.
+    --
+    -- Beware: errors in the type will only be detected when the
+    -- type is actually looked at by something, like :env, :t,
+    -- :search, or a direct use of the builtin. This is one of the
+    -- reasons we have a :env call in the test suite, even though
+    -- it requires maintenance for every change to the builtins.
+    -- Otherwise the panics in readBuiltinPure can go unnoticed.
+    let (ty', tcenv') =
+          let lc = primitiveLife prim
+              ty = primitiveType prim
+          in
+          Loader.readBuiltinPure name lc tcenv ty
     in
-    foldr once (Map.empty, tcenv0) rawprimitives
+    let val =
+          -- Construct the value. The embedding mechanism needs the
+          -- type (or at least, the RHS of the schema) for checking
+          -- that the SAWScript type matches the Haskell type. Plus,
+          -- provide the name so we know what broke if that fails.
+          let fn = primitiveFn prim
+              ty'' = case ty' of
+                  SS.Forall _ t -> t
+          in
+          fn ty'' name
+    in
+    let doc =
+          -- Construct the full docstring.
+          let header = [
+                  "Description",
+                  "-----------",
+                  ""
+               ]
+              lifelines = case primitiveLife prim of
+                  Current -> []
+                  WarnDeprecated -> ["DEPRECATED AND WILL WARN", ""]
+                  HideDeprecated -> ["DEPRECATED AND UNAVAILABLE BY DEFAULT", ""]
+                  Experimental -> ["EXPERIMENTAL", ""]
+              namelines = [
+                  -- Use the original text version of the type, so any
+                  -- optional parameters print where they were strategically
+                  -- placed by hand, and in the original order, not all
+                  -- shifted to the end or the beginning and sorted
+                  -- alphabetically. (Currently the printer prints them all at
+                  -- the end; all at the beginning is easy, anything else is a
+                  -- lot more complicated, and we lose the original order
+                  -- regardless.)
+                  "    " <> name <> " : " <> (primitiveType prim),
+                  ""
+               ]
+          in
+          header <> lifelines <> namelines <> primitiveDoc prim
+    in
+    ((SS.PosInternal "<<builtin>>", val, Just doc), tcenv')
 
 -- | Initial value environment for the interpreter.
 --
@@ -8652,46 +8690,27 @@ primitives tcenv0 =
 --   interpreter environment this function seeds, instead of its own.
 --
 primValueEnv ::
-   (?rcx :: RunCtx) =>
-   Options ->
-   BuiltinContext ->
+   (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
    TCIncremental ->   
    (Map SS.Name (SS.Pos, Value, Maybe [Text]),
     TCIncremental)
-primValueEnv opts bic tcenv = (varenv, tcenv')
-  where
-      (primtbl, tcenv') = primitives tcenv
-      varenv = Map.mapWithKey extract primtbl
-      header = [
-          "Description",
-          "-----------",
-          ""
-       ]
-      tag p = case primitiveLife p of
-          Current -> []
-          WarnDeprecated -> ["DEPRECATED AND WILL WARN", ""]
-          HideDeprecated -> ["DEPRECATED AND UNAVAILABLE BY DEFAULT", ""]
-          Experimental -> ["EXPERIMENTAL", ""]
-      name n p = [
-          -- Use the raw (original text) version of the type, so any
-          -- optional parameters print where they were strategically
-          -- placed by hand, and in the original order, not all
-          -- shifted to the end or the beginning and sorted
-          -- alphabetically. (Currently the printer prints them all at
-          -- the end; all at the beginning is easy, anything else is a
-          -- lot more complicated, and we lose the original order
-          -- regardless.)
-          "    " <> n <> " : " <> (primitiveRawType p),
-          ""
-       ]
-      doc n p =
-          header <> tag p <> name n p <> primitiveDoc p
-      extract n p =
-          let pos = SS.PosInternal "<<builtin>>" in
-          (pos, (primitiveFn p) opts bic, Just $ doc n p)
+primValueEnv tcenv0 =
+    -- Note: it doesn't matter what order we process the primitives in, so
+    -- this uses foldr because it's generally preferred in Haskell.
+    let
+      once (name, raw) (tbl, tcenv) =
+            let (cooked, tcenv') = cookPrimitive name raw tcenv in
+            let tbl' = Map.insert name cooked tbl in
+            (tbl', tcenv')
+    in
+    let
+      (varenv, tcenv') = foldr once (Map.empty, tcenv0) rawprimitives
+    in
+    (varenv, tcenv')
 
-primEnviron :: (?rcx :: RunCtx) => Options -> BuiltinContext -> CEnv.CryptolEnv -> (Environ, TCIncremental)
-primEnviron opts bic cenv =
+primEnviron :: (?rcx :: RunCtx, ?basicSS :: SAWSimpset) =>
+    CEnv.CryptolEnv -> (Environ, TCIncremental)
+primEnviron cenv =
     -- Thread the typechecker context through to add the builtin types.
     let tcenv0 =
           let insert tcenv pt =
@@ -8708,7 +8727,7 @@ primEnviron opts bic cenv =
     in
 
     -- Also thread it through while building the value environment.
-    let (varenv1, tcenv1) = primValueEnv opts bic tcenv0 in
+    let (varenv1, tcenv1) = primValueEnv tcenv0 in
 
     -- Do a scope push so the builtins live by themselves in their own
     -- scope layer. This has the result of separating them from the

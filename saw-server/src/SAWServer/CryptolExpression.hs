@@ -28,7 +28,7 @@ import Cryptol.TypeCheck.Monad (InferOutput(..), inpVars, inpTSyns)
 import Cryptol.Utils.Ident (interactiveName)
 
 import qualified CryptolSAWCore.Pretty as CryPP
-import SAWCentral.Value (biSharedContext, rwGetCryptolEnv)
+import SAWCentral.Value (roSharedContext, rwGetCryptolEnv)
 import CryptolSAWCore.Cryptol
     ( getAllIfaceDecls,
       translateExpr,
@@ -49,7 +49,7 @@ getTypedTerm inputExpr = do
      cenv <- rwGetCryptolEnv . view sawTopLevelRW <$> Argo.getState
      fileReader <- Argo.getFileReader
      expr <- getCryptolExpr inputExpr
-     sc <- biSharedContext . view sawBIC <$> Argo.getState
+     sc <- roSharedContext . view sawTopLevelRO <$> Argo.getState
      moduleCmdResult =<< liftIO (getTypedTermOfCExp fileReader sc cenv expr)
 
 getTypedTermOfCExp ::

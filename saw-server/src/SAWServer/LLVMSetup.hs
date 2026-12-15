@@ -33,6 +33,9 @@ import Data.Text (Text)
 import qualified Cryptol.Parser.AST as P
 import Cryptol.Utils.Ident (mkIdent)
 import qualified Data.LLVM.BitCode as LLVM
+
+import SAWCore.SharedTerm (SharedContext)
+
 import qualified SAWCentral.Crucible.Common.MethodSpec as MS (SetupValue(..))
 import SAWCentral.Crucible.LLVM.Builtins
     ( llvm_alloc
@@ -52,8 +55,7 @@ import SAWCentral.Crucible.LLVM.Builtins
 import qualified SAWCentral.Crucible.LLVM.CrucibleLLVM as CL
 import qualified SAWCentral.Crucible.LLVM.MethodSpecIR as CMS
 import qualified SAWCentral.Crucible.Common.MethodSpec as CMS (GhostGlobal)
-import SAWCentral.Value
-    ( BuiltinContext, LLVMSetupM(..), TopLevelRW(..), biSharedContext )
+import SAWCentral.Value (LLVMSetupM(..), TopLevelRW(..))
 import qualified CryptolSAWCore.CryptolEnv as CEnv
 import CryptolSAWCore.CryptolEnv (CryptolEnv)
 import CryptolSAWCore.TypedTerm (TypedTerm)
@@ -84,12 +86,12 @@ newtype ServerSetupVal = Val (CMS.AllLLVM MS.SetupValue)
 compileLLVMContract ::
   Text -> -- ^ The function we're in
   (FilePath -> IO ByteString) ->
-  BuiltinContext ->
+  SharedContext ->
   Map ServerName CMS.GhostGlobal ->
   CryptolEnv ->
   Contract JSONLLVMType (P.Expr P.PName) ->
   LLVMSetupM ()
-compileLLVMContract execFunc fileReader bic ghostEnv cenv0 c =
+compileLLVMContract execFunc fileReader sc ghostEnv cenv0 c =
   do mapM_ (llvm_alloc_global) (mutableGlobals c)
      allocsPre <- mapM setupAlloc (preAllocated c)
      (envPre, cenvPre) <- setupState allocsPre (Map.empty, cenv0) (preVars c)
@@ -121,7 +123,6 @@ compileLLVMContract execFunc fileReader bic ghostEnv cenv0 c =
         LLVMSetupM (Map ServerName ServerSetupVal, CryptolEnv)
     setupState allocs (env, cenv) vars =
       do freshTerms <- mapM setupFresh vars
-         let sc = biSharedContext bic
          cenv' <- LLVMSetupM $ liftIO $ foldrM (\(ServerName n, t) -> CEnv.bindExtraVar sc (mkIdent n, t)) cenv freshTerms
          let env' = Map.union env $ Map.fromList $
                    [ (n, Val (CMS.anySetupTerm t)) | (n, t) <- freshTerms ] ++
@@ -173,7 +174,7 @@ compileLLVMContract execFunc fileReader bic ghostEnv cenv0 c =
       P.Expr P.PName ->
       LLVMSetupM TypedTerm
     getTypedTerm cenv expr = LLVMSetupM $
-      do (res, warnings) <- liftIO $ getTypedTermOfCExp fileReader (biSharedContext bic) cenv expr
+      do (res, warnings) <- liftIO $ getTypedTermOfCExp fileReader sc cenv expr
          case res of
            Right t -> return t
            Left err -> throw $ CryptolModuleException err warnings

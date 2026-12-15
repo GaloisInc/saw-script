@@ -32,9 +32,6 @@ module SAWCentral.Value (
     AIGProxy(..),
     -- used by SAWCentral.Crucible.LLVM.Builtins
     SAW_CFG(..),
-    -- used by SAWScript.Interpreter
-    --    SAWServer.SAWServer, SAWServer.*CrucibleSetup
-    BuiltinContext(..),
     -- used by SAWCentral.Builtins.hs, and appears in the Value type and prettySatResult
     SatResult(..),
     -- used by SAWCentral.Builtins
@@ -709,10 +706,6 @@ data AIGProxy where
 data SAW_CFG where
   LLVM_CFG :: Crucible.AnyCFG Crucible.LLVM -> SAW_CFG
   JVM_CFG :: Crucible.AnyCFG JVM -> SAW_CFG
-
-data BuiltinContext = BuiltinContext { biSharedContext :: SharedContext
-                                     , biBasicSS       :: SAWSimpset
-                                     }
 
 data SatResult
   = Unsat SolverStats

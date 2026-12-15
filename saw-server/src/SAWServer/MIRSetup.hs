@@ -26,6 +26,9 @@ import qualified Mir.Mir as Mir
 
 import qualified Cryptol.Parser.AST as P
 import Cryptol.Utils.Ident (mkIdent)
+
+import SAWCore.SharedTerm (SharedContext)
+
 import qualified SAWCentral.Crucible.Common.MethodSpec as MS
 import qualified SAWCentral.Crucible.Common.Setup.Type as MS
 import SAWCentral.Crucible.Common.Setup.Builtins (CheckPointsToType(..))
@@ -47,7 +50,7 @@ import SAWCentral.Crucible.MIR.Builtins
       mir_str_slice_value,
       mir_str_slice_range_value )
 import SAWCentral.Crucible.MIR.ResolveSetupValue (typeOfSetupValue)
-import SAWCentral.Value (BuiltinContext, MIRSetupM(..), biSharedContext)
+import SAWCentral.Value (MIRSetupM(..))
 import qualified CryptolSAWCore.CryptolEnv as CEnv
 import CryptolSAWCore.CryptolEnv (CryptolEnv)
 import CryptolSAWCore.TypedTerm (TypedTerm)
@@ -82,13 +85,13 @@ newtype ServerSetupVal = Val (MS.SetupValue MIR)
 
 compileMIRContract ::
   (FilePath -> IO ByteString) ->
-  BuiltinContext ->
+  SharedContext ->
   Map ServerName MS.GhostGlobal ->
   CryptolEnv ->
   SAWEnv ->
   Contract (JSONMIRType (P.Expr P.PName)) (P.Expr P.PName) ->
   MIRSetupM ()
-compileMIRContract fileReader bic ghostEnv cenv0 sawenv c =
+compileMIRContract fileReader sc ghostEnv cenv0 sawenv c =
   do unless (null (mutableGlobals c)) $
        MIRSetupM $ fail "Allocating mutable global variables not supported in the MIR API."
      allocsPre <- mapM (setupAlloc cenv0) (preAllocated c)
@@ -118,7 +121,6 @@ compileMIRContract fileReader bic ghostEnv cenv0 sawenv c =
          return (n, t)
     setupState allocs (env, cenv) vars =
       do freshTerms <- mapM (setupFresh cenv) vars
-         let sc = biSharedContext bic
          cenv' <- MIRSetupM $ liftIO $ foldrM (\(ServerName n, t) -> CEnv.bindExtraVar sc (mkIdent n, t)) cenv freshTerms
          let env' = Map.union env $ Map.fromList $
                    [ (n, Val (MS.SetupTerm t)) | (n, t) <- freshTerms ] ++
@@ -175,7 +177,7 @@ compileMIRContract fileReader bic ghostEnv cenv0 sawenv c =
       P.Expr P.PName ->
       MIRSetupM TypedTerm
     getTypedTerm cenv expr = MIRSetupM $
-      do (res, warnings) <- liftIO $ getTypedTermOfCExp fileReader (biSharedContext bic) cenv expr
+      do (res, warnings) <- liftIO $ getTypedTermOfCExp fileReader sc cenv expr
          case res of
            Right t -> return t
            Left err -> throw $ CryptolModuleException err warnings
@@ -185,7 +187,7 @@ compileMIRContract fileReader bic ghostEnv cenv0 sawenv c =
       JSONMIRType (P.Expr P.PName) ->
       MIRSetupM Mir.Ty
     getMirType cenv ty =
-      MIRSetupM $ lift $ lift $ mirType fileReader bic cenv sawenv ty
+      MIRSetupM $ lift $ lift $ mirType fileReader sc cenv sawenv ty
 
     getSetupVal ::
       (Map ServerName ServerSetupVal, CryptolEnv) ->

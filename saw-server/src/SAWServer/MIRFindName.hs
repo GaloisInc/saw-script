@@ -19,13 +19,13 @@ import qualified Argo.Doc as Doc
 import SAWServer.SAWServer
     ( SAWState,
       ServerName,
-      sawBIC,
       sawEnv,
+      sawTopLevelRO,
       sawTopLevelRW,
       getMIRModule )
 import SAWServer.Data.MIRType ( JSONMIRType, mirType )
 import SAWServer.TopLevel ( tl )
-import SAWCentral.Value ( rwGetCryptolEnv )
+import SAWCentral.Value (roSharedContext, rwGetCryptolEnv)
 
 -- | The parameters for the @SAW/MIR/find name@ command.
 data MIRFindNameParams = MIRFindNameParams
@@ -69,14 +69,14 @@ mirFindName :: MIRFindNameParams -> Argo.Command SAWState MIRFindNameResult
 mirFindName params = do
   state <- Argo.getState
   fileReader <- Argo.getFileReader
-  let cenv = rwGetCryptolEnv (view sawTopLevelRW state)
-      bic = view sawBIC state
+  let sc = roSharedContext (view sawTopLevelRO state)
+      cenv = rwGetCryptolEnv (view sawTopLevelRW state)
       sawenv = view sawEnv state
   mod' <- getMIRModule $ mfnModule params
   let substs0 = mfnTypeSubstitutions params
   substs1 <- traverse (traverse getCryptolExpr) substs0
   substs2 <-
-    tl $ traverse (mirType fileReader bic cenv sawenv) substs1
+    tl $ traverse (mirType fileReader sc cenv sawenv) substs1
   name <- tl $ mir_find_name mod' (mfnOrigName params) substs2
   pure $ MIRFindNameResult name
 
