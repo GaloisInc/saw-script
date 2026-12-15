@@ -59,7 +59,7 @@ span.spaces    { background: white }
 <span class="lineno">   40 </span>import CryptolSAWCore.CryptolEnv
 <span class="lineno">   41 </span>
 <span class="lineno">   42 </span>import qualified SAWCentral.AST as AST
-<span class="lineno">   43 </span>import SAWCentral.Value (TopLevelRW(..))
+<span class="lineno">   43 </span>import SAWCentral.Value (TopLevelRO(..))
 <span class="lineno">   44 </span>
 <span class="lineno">   45 </span>import qualified SAWScript.Typechecker as Ty
 <span class="lineno">   46 </span>import SAWScript.REPL.Monad
@@ -69,7 +69,7 @@ span.spaces    { background: white }
 <span class="lineno">   50 </span>-- | Get visible Cryptol variable names.
 <span class="lineno">   51 </span>getCryptolExprNames :: REPL [Text]
 <span class="lineno">   52 </span><span class="decl"><span class="nottickedoff">getCryptolExprNames =</span>
-<span class="lineno">   53 </span><span class="spaces">  </span><span class="nottickedoff">do sc &lt;- rwSharedContext &lt;$&gt; getTopLevelRW</span>
+<span class="lineno">   53 </span><span class="spaces">  </span><span class="nottickedoff">do sc &lt;- roSharedContext &lt;$&gt; getTopLevelRO</span>
 <span class="lineno">   54 </span><span class="spaces">     </span><span class="nottickedoff">cenv &lt;- getCryptolEnv</span>
 <span class="lineno">   55 </span><span class="spaces">     </span><span class="nottickedoff">fNames &lt;- liftIO $ getNamingEnv sc cenv</span>
 <span class="lineno">   56 </span><span class="spaces">     </span><span class="nottickedoff">let keys = Map.keys (MN.namespaceMap NSValue fNames)</span>
@@ -78,7 +78,7 @@ span.spaces    { background: white }
 <span class="lineno">   59 </span>-- | Get visible Cryptol type names.
 <span class="lineno">   60 </span>getCryptolTypeNames :: REPL [Text]
 <span class="lineno">   61 </span><span class="decl"><span class="nottickedoff">getCryptolTypeNames = </span>
-<span class="lineno">   62 </span><span class="spaces">  </span><span class="nottickedoff">do sc &lt;- rwSharedContext &lt;$&gt; getTopLevelRW</span>
+<span class="lineno">   62 </span><span class="spaces">  </span><span class="nottickedoff">do sc &lt;- roSharedContext &lt;$&gt; getTopLevelRO</span>
 <span class="lineno">   63 </span><span class="spaces">     </span><span class="nottickedoff">cenv &lt;- getCryptolEnv</span>
 <span class="lineno">   64 </span><span class="spaces">     </span><span class="nottickedoff">fNames &lt;- liftIO $ getNamingEnv sc cenv</span>
 <span class="lineno">   65 </span><span class="spaces">     </span><span class="nottickedoff">let keys = Map.keys (MN.namespaceMap NSType fNames)</span>

@@ -65,7 +65,7 @@ span.spaces    { background: white }
 <span class="lineno">   46 </span>import Control.Monad.State (get, gets, modify, put)
 <span class="lineno">   47 </span>import qualified Control.Exception as X
 <span class="lineno">   48 </span>import Control.Monad.IO.Class (liftIO)
-<span class="lineno">   49 </span>import Control.Monad.Reader (local)
+<span class="lineno">   49 </span>import Control.Monad.Reader (asks, local)
 <span class="lineno">   50 </span>
 <span class="lineno">   51 </span>import Data.Text (Text)
 <span class="lineno">   52 </span>import qualified Data.Text as Text (pack, unpack)
@@ -166,71 +166,69 @@ span.spaces    { background: white }
 <span class="lineno">  147 </span>--
 <span class="lineno">  148 </span>makeCheckpoint :: TopLevel TopLevelCheckpoint
 <span class="lineno">  149 </span><span class="decl"><span class="istickedoff">makeCheckpoint = do</span>
-<span class="lineno">  150 </span><span class="spaces">    </span><span class="istickedoff">rw &lt;- get</span>
-<span class="lineno">  151 </span><span class="spaces">    </span><span class="istickedoff">scc &lt;- liftIO $ checkpointSharedContext (rwSharedContext rw)</span>
-<span class="lineno">  152 </span><span class="spaces">    </span><span class="istickedoff">return $ TopLevelCheckpoint rw scc</span></span>
-<span class="lineno">  153 </span>
-<span class="lineno">  154 </span>-- | Restore a SAWScript checkpoint.
-<span class="lineno">  155 </span>restoreCheckpoint :: TopLevelCheckpoint -&gt; TopLevel ()
-<span class="lineno">  156 </span><span class="decl"><span class="istickedoff">restoreCheckpoint (TopLevelCheckpoint chk'rw scc) = do</span>
-<span class="lineno">  157 </span><span class="spaces">     </span><span class="istickedoff">now'rw &lt;- getTopLevelRW</span>
-<span class="lineno">  158 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno">  159 </span><span class="spaces">     </span><span class="istickedoff">-- Restore the SAWCore state.</span>
-<span class="lineno">  160 </span><span class="spaces">     </span><span class="istickedoff">-- (The SharedContext handle doesn't change; it doesn't matter</span>
-<span class="lineno">  161 </span><span class="spaces">     </span><span class="istickedoff">-- which reference to it we use.)</span>
-<span class="lineno">  162 </span><span class="spaces">     </span><span class="istickedoff">let sc = rwSharedContext now'rw</span>
-<span class="lineno">  163 </span><span class="spaces">     </span><span class="istickedoff">liftIO $ restoreSharedContext scc sc</span>
-<span class="lineno">  164 </span><span class="spaces">     </span><span class="istickedoff">putTopLevelRW chk'rw</span></span>
-<span class="lineno">  165 </span>
-<span class="lineno">  166 </span>-- | User-facing checkpoint command. Returns an action in TopLevel
-<span class="lineno">  167 </span>--   that, if invoked, rolls back the state.
-<span class="lineno">  168 </span>--
-<span class="lineno">  169 </span>--   The print is here rather than in `restoreCheckpoint` so only the
-<span class="lineno">  170 </span>--   user's own checkpoints issue it. The checkpoints made by the REPL
-<span class="lineno">  171 </span>--   are supposed to be silent.
-<span class="lineno">  172 </span>checkpoint :: TopLevel (() -&gt; TopLevel ())
-<span class="lineno">  173 </span><span class="decl"><span class="nottickedoff">checkpoint = do</span>
-<span class="lineno">  174 </span><span class="spaces">    </span><span class="nottickedoff">chk &lt;- makeCheckpoint</span>
-<span class="lineno">  175 </span><span class="spaces">    </span><span class="nottickedoff">return $ \_ -&gt; do</span>
-<span class="lineno">  176 </span><span class="spaces">        </span><span class="nottickedoff">printOutLnTop Info &quot;Restoring state from checkpoint&quot;</span>
-<span class="lineno">  177 </span><span class="spaces">        </span><span class="nottickedoff">restoreCheckpoint chk</span></span>
-<span class="lineno">  178 </span>
-<span class="lineno">  179 </span>-- | Capture the current proof state and return an action that, if
-<span class="lineno">  180 </span>--   invoked, resets the state back to that point.
-<span class="lineno">  181 </span>proof_checkpoint :: ProofScript (() -&gt; ProofScript ())
-<span class="lineno">  182 </span><span class="decl"><span class="nottickedoff">proof_checkpoint =</span>
-<span class="lineno">  183 </span><span class="spaces">  </span><span class="nottickedoff">do ps &lt;- get</span>
-<span class="lineno">  184 </span><span class="spaces">     </span><span class="nottickedoff">return $ \_ -&gt;</span>
-<span class="lineno">  185 </span><span class="spaces">       </span><span class="nottickedoff">do scriptTopLevel (printOutLnTop Info &quot;Restoring proof state from checkpoint&quot;)</span>
-<span class="lineno">  186 </span><span class="spaces">          </span><span class="nottickedoff">put ps</span></span>
-<span class="lineno">  187 </span>
-<span class="lineno">  188 </span>withEnviron :: Environ -&gt; TopLevel a -&gt; TopLevel a
-<span class="lineno">  189 </span><span class="decl"><span class="istickedoff">withEnviron env m = do</span>
-<span class="lineno">  190 </span><span class="spaces">  </span><span class="istickedoff">prevEnv &lt;- gets rwEnviron</span>
-<span class="lineno">  191 </span><span class="spaces">  </span><span class="istickedoff">modify (\rw -&gt; rw { rwEnviron = env })</span>
-<span class="lineno">  192 </span><span class="spaces">  </span><span class="istickedoff">result &lt;- m</span>
-<span class="lineno">  193 </span><span class="spaces">  </span><span class="istickedoff">modify (\rw -&gt; rw { rwEnviron = prevEnv })</span>
-<span class="lineno">  194 </span><span class="spaces">  </span><span class="istickedoff">return result</span></span>
-<span class="lineno">  195 </span>
-<span class="lineno">  196 </span>withEnvironProofScript :: Environ -&gt; ProofScript a -&gt; ProofScript a
-<span class="lineno">  197 </span><span class="decl"><span class="istickedoff">withEnvironProofScript env (ProofScript m) = do</span>
-<span class="lineno">  198 </span><span class="spaces">  </span><span class="istickedoff">ProofScript (underExceptT (underStateT (withEnviron env)) m)</span></span>
-<span class="lineno">  199 </span>
-<span class="lineno">  200 </span>withEnvironLLVM :: Environ -&gt; LLVMSetupM a -&gt; LLVMSetupM a
-<span class="lineno">  201 </span><span class="decl"><span class="istickedoff">withEnvironLLVM env (LLVMSetupM m) = do</span>
-<span class="lineno">  202 </span><span class="spaces">  </span><span class="istickedoff">LLVMSetupM (underReaderT (underStateT (withEnviron env)) m)</span></span>
-<span class="lineno">  203 </span>
-<span class="lineno">  204 </span>withEnvironJVM :: Environ -&gt; JVMSetupM a -&gt; JVMSetupM a
-<span class="lineno">  205 </span><span class="decl"><span class="istickedoff">withEnvironJVM env (JVMSetupM m) = do</span>
-<span class="lineno">  206 </span><span class="spaces">  </span><span class="istickedoff">JVMSetupM (underReaderT (underStateT (withEnviron env)) m)</span></span>
-<span class="lineno">  207 </span>
-<span class="lineno">  208 </span>withEnvironMIR :: Environ -&gt; MIRSetupM a -&gt; MIRSetupM a
-<span class="lineno">  209 </span><span class="decl"><span class="istickedoff">withEnvironMIR env (MIRSetupM m) = do</span>
-<span class="lineno">  210 </span><span class="spaces">  </span><span class="istickedoff">MIRSetupM (underReaderT (underStateT (withEnviron env)) m)</span></span>
-<span class="lineno">  211 </span>
-<span class="lineno">  212 </span>withOptions :: (Options -&gt; Options) -&gt; TopLevel a -&gt; TopLevel a
-<span class="lineno">  213 </span><span class="decl"><span class="nottickedoff">withOptions f (TopLevel_ m) =</span>
-<span class="lineno">  214 </span><span class="spaces">  </span><span class="nottickedoff">TopLevel_ (local (\x -&gt; x {roOptions = f (roOptions x)}) m)</span></span>
+<span class="lineno">  150 </span><span class="spaces">    </span><span class="istickedoff">sc &lt;- asks roSharedContext</span>
+<span class="lineno">  151 </span><span class="spaces">    </span><span class="istickedoff">rw &lt;- get</span>
+<span class="lineno">  152 </span><span class="spaces">    </span><span class="istickedoff">scc &lt;- liftIO $ checkpointSharedContext sc</span>
+<span class="lineno">  153 </span><span class="spaces">    </span><span class="istickedoff">return $ TopLevelCheckpoint <span class="nottickedoff">rw</span> scc</span></span>
+<span class="lineno">  154 </span>
+<span class="lineno">  155 </span>-- | Restore a SAWScript checkpoint.
+<span class="lineno">  156 </span>restoreCheckpoint :: TopLevelCheckpoint -&gt; TopLevel ()
+<span class="lineno">  157 </span><span class="decl"><span class="istickedoff">restoreCheckpoint (TopLevelCheckpoint chk'rw scc) = do</span>
+<span class="lineno">  158 </span><span class="spaces">     </span><span class="istickedoff">sc &lt;- asks roSharedContext</span>
+<span class="lineno">  159 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  160 </span><span class="spaces">     </span><span class="istickedoff">-- Restore the SAWCore state.</span>
+<span class="lineno">  161 </span><span class="spaces">     </span><span class="istickedoff">liftIO $ restoreSharedContext scc sc</span>
+<span class="lineno">  162 </span><span class="spaces">     </span><span class="istickedoff">putTopLevelRW <span class="nottickedoff">chk'rw</span></span></span>
+<span class="lineno">  163 </span>
+<span class="lineno">  164 </span>-- | User-facing checkpoint command. Returns an action in TopLevel
+<span class="lineno">  165 </span>--   that, if invoked, rolls back the state.
+<span class="lineno">  166 </span>--
+<span class="lineno">  167 </span>--   The print is here rather than in `restoreCheckpoint` so only the
+<span class="lineno">  168 </span>--   user's own checkpoints issue it. The checkpoints made by the REPL
+<span class="lineno">  169 </span>--   are supposed to be silent.
+<span class="lineno">  170 </span>checkpoint :: TopLevel (() -&gt; TopLevel ())
+<span class="lineno">  171 </span><span class="decl"><span class="nottickedoff">checkpoint = do</span>
+<span class="lineno">  172 </span><span class="spaces">    </span><span class="nottickedoff">chk &lt;- makeCheckpoint</span>
+<span class="lineno">  173 </span><span class="spaces">    </span><span class="nottickedoff">return $ \_ -&gt; do</span>
+<span class="lineno">  174 </span><span class="spaces">        </span><span class="nottickedoff">printOutLnTop Info &quot;Restoring state from checkpoint&quot;</span>
+<span class="lineno">  175 </span><span class="spaces">        </span><span class="nottickedoff">restoreCheckpoint chk</span></span>
+<span class="lineno">  176 </span>
+<span class="lineno">  177 </span>-- | Capture the current proof state and return an action that, if
+<span class="lineno">  178 </span>--   invoked, resets the state back to that point.
+<span class="lineno">  179 </span>proof_checkpoint :: ProofScript (() -&gt; ProofScript ())
+<span class="lineno">  180 </span><span class="decl"><span class="nottickedoff">proof_checkpoint =</span>
+<span class="lineno">  181 </span><span class="spaces">  </span><span class="nottickedoff">do ps &lt;- get</span>
+<span class="lineno">  182 </span><span class="spaces">     </span><span class="nottickedoff">return $ \_ -&gt;</span>
+<span class="lineno">  183 </span><span class="spaces">       </span><span class="nottickedoff">do scriptTopLevel (printOutLnTop Info &quot;Restoring proof state from checkpoint&quot;)</span>
+<span class="lineno">  184 </span><span class="spaces">          </span><span class="nottickedoff">put ps</span></span>
+<span class="lineno">  185 </span>
+<span class="lineno">  186 </span>withEnviron :: Environ -&gt; TopLevel a -&gt; TopLevel a
+<span class="lineno">  187 </span><span class="decl"><span class="istickedoff">withEnviron env m = do</span>
+<span class="lineno">  188 </span><span class="spaces">  </span><span class="istickedoff">prevEnv &lt;- gets rwEnviron</span>
+<span class="lineno">  189 </span><span class="spaces">  </span><span class="istickedoff">modify (\rw -&gt; rw { rwEnviron = env })</span>
+<span class="lineno">  190 </span><span class="spaces">  </span><span class="istickedoff">result &lt;- m</span>
+<span class="lineno">  191 </span><span class="spaces">  </span><span class="istickedoff">modify (\rw -&gt; rw { rwEnviron = prevEnv })</span>
+<span class="lineno">  192 </span><span class="spaces">  </span><span class="istickedoff">return result</span></span>
+<span class="lineno">  193 </span>
+<span class="lineno">  194 </span>withEnvironProofScript :: Environ -&gt; ProofScript a -&gt; ProofScript a
+<span class="lineno">  195 </span><span class="decl"><span class="istickedoff">withEnvironProofScript env (ProofScript m) = do</span>
+<span class="lineno">  196 </span><span class="spaces">  </span><span class="istickedoff">ProofScript (underExceptT (underStateT (withEnviron env)) m)</span></span>
+<span class="lineno">  197 </span>
+<span class="lineno">  198 </span>withEnvironLLVM :: Environ -&gt; LLVMSetupM a -&gt; LLVMSetupM a
+<span class="lineno">  199 </span><span class="decl"><span class="istickedoff">withEnvironLLVM env (LLVMSetupM m) = do</span>
+<span class="lineno">  200 </span><span class="spaces">  </span><span class="istickedoff">LLVMSetupM (underReaderT (underStateT (withEnviron env)) m)</span></span>
+<span class="lineno">  201 </span>
+<span class="lineno">  202 </span>withEnvironJVM :: Environ -&gt; JVMSetupM a -&gt; JVMSetupM a
+<span class="lineno">  203 </span><span class="decl"><span class="istickedoff">withEnvironJVM env (JVMSetupM m) = do</span>
+<span class="lineno">  204 </span><span class="spaces">  </span><span class="istickedoff">JVMSetupM (underReaderT (underStateT (withEnviron env)) m)</span></span>
+<span class="lineno">  205 </span>
+<span class="lineno">  206 </span>withEnvironMIR :: Environ -&gt; MIRSetupM a -&gt; MIRSetupM a
+<span class="lineno">  207 </span><span class="decl"><span class="istickedoff">withEnvironMIR env (MIRSetupM m) = do</span>
+<span class="lineno">  208 </span><span class="spaces">  </span><span class="istickedoff">MIRSetupM (underReaderT (underStateT (withEnviron env)) m)</span></span>
+<span class="lineno">  209 </span>
+<span class="lineno">  210 </span>withOptions :: (Options -&gt; Options) -&gt; TopLevel a -&gt; TopLevel a
+<span class="lineno">  211 </span><span class="decl"><span class="nottickedoff">withOptions f (TopLevel_ m) =</span>
+<span class="lineno">  212 </span><span class="spaces">  </span><span class="nottickedoff">TopLevel_ (local (\x -&gt; x {roOptions = f (roOptions x)}) m)</span></span>
 
 </pre>
 </body>

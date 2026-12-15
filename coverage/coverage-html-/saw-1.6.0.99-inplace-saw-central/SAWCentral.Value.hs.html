@@ -1076,54 +1076,54 @@ span.spaces    { background: white }
 <span class="lineno"> 1057 </span>-- | TopLevel Read-Only Environment.
 <span class="lineno"> 1058 </span>data TopLevelRO =
 <span class="lineno"> 1059 </span>  TopLevelRO
-<span class="lineno"> 1060 </span>  { <span class="istickedoff"><span class="decl"><span class="istickedoff">roOptions</span></span></span>       :: Options
-<span class="lineno"> 1061 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">roArgv</span></span></span>          :: [Text]
-<span class="lineno"> 1062 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">roHandleAlloc</span></span></span>   :: Crucible.HandleAllocator
-<span class="lineno"> 1063 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">roProxy</span></span></span>         :: AIGProxy
-<span class="lineno"> 1064 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">roInitWorkDir</span></span></span>   :: FilePath
-<span class="lineno"> 1065 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">roBasicSS</span></span></span>       :: SAWSimpset
-<span class="lineno"> 1066 </span>  }
-<span class="lineno"> 1067 </span>
-<span class="lineno"> 1068 </span>-- | Current state of the Java sub-system.
-<span class="lineno"> 1069 </span>data JavaCodebase =
-<span class="lineno"> 1070 </span>    JavaUninitialized
-<span class="lineno"> 1071 </span>    -- ^ No Java-related commands have been invoked yet.
-<span class="lineno"> 1072 </span>  | JavaInitialized JSS.Codebase
-<span class="lineno"> 1073 </span>    -- ^ At least one Java-related command has been invoked successfully.
-<span class="lineno"> 1074 </span>    -- We cache the resulting 'JSS.Codebase' for subsequent commands.
-<span class="lineno"> 1075 </span>
-<span class="lineno"> 1076 </span>data LLVMGlobalAllocMode
-<span class="lineno"> 1077 </span>  = LLVMAllocConstantGlobals -- ^ constants are allocated, globals need llvm_alloc_global
-<span class="lineno"> 1078 </span>  | LLVMAllocAllGlobals   -- ^ all globals are allocated
-<span class="lineno"> 1079 </span>  | LLVMAllocNoGlobals -- ^ No globals are allocated, use llvm_alloc_global and llvm_alloc_constant
-<span class="lineno"> 1080 </span>  deriving (<span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff">Eq</span></span></span></span>, <span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff">Show</span></span></span></span></span></span>)
-<span class="lineno"> 1081 </span>
-<span class="lineno"> 1082 </span>data TopLevelRW =
-<span class="lineno"> 1083 </span>  TopLevelRW
-<span class="lineno"> 1084 </span>  {
-<span class="lineno"> 1085 </span>    -- | The variable and type naming environment.
-<span class="lineno"> 1086 </span>    <span class="istickedoff"><span class="decl"><span class="istickedoff">rwEnviron</span></span></span> :: Environ
-<span class="lineno"> 1087 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwRebindables</span></span></span> :: RebindableEnv
-<span class="lineno"> 1088 </span>
-<span class="lineno"> 1089 </span>    -- | The current execution position. This is only valid when the
-<span class="lineno"> 1090 </span>    --   interpreter is calling out into saw-central to execute a
-<span class="lineno"> 1091 </span>    --   builtin. Within the interpreter, the current position is
-<span class="lineno"> 1092 </span>    --   either passed around or the position in the current AST
-<span class="lineno"> 1093 </span>    --   element, and those positions should be used instead.
-<span class="lineno"> 1094 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwPosition</span></span></span> :: SS.Pos
-<span class="lineno"> 1095 </span>
-<span class="lineno"> 1096 </span>    -- | The current stack trace. The most recent frame is at the front.
-<span class="lineno"> 1097 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwStackTrace</span></span></span> :: Trace
-<span class="lineno"> 1098 </span>
-<span class="lineno"> 1099 </span>    -- | The current directory stack used by the pushdir/popdir statements.
-<span class="lineno"> 1100 </span>    --   See the notes attached to the pushdir/popdir implementation
-<span class="lineno"> 1101 </span>    --   in the interpreter for an explanation of why we have this.
-<span class="lineno"> 1102 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwDirStack</span></span></span> :: [FilePath]
-<span class="lineno"> 1103 </span>
-<span class="lineno"> 1104 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwJavaCodebase</span></span></span>  :: JavaCodebase -- ^ Current state of Java sub-system.
-<span class="lineno"> 1105 </span>
-<span class="lineno"> 1106 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwProofs</span></span></span>  :: [Value] {- ^ Values, generated anywhere, that represent proofs. -}
-<span class="lineno"> 1107 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwSharedContext</span></span></span> :: SharedContext
+<span class="lineno"> 1060 </span>  { <span class="istickedoff"><span class="decl"><span class="istickedoff">roSharedContext</span></span></span> :: SharedContext
+<span class="lineno"> 1061 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">roOptions</span></span></span>       :: Options
+<span class="lineno"> 1062 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">roArgv</span></span></span>          :: [Text]
+<span class="lineno"> 1063 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">roHandleAlloc</span></span></span>   :: Crucible.HandleAllocator
+<span class="lineno"> 1064 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">roProxy</span></span></span>         :: AIGProxy
+<span class="lineno"> 1065 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">roInitWorkDir</span></span></span>   :: FilePath
+<span class="lineno"> 1066 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">roBasicSS</span></span></span>       :: SAWSimpset
+<span class="lineno"> 1067 </span>  }
+<span class="lineno"> 1068 </span>
+<span class="lineno"> 1069 </span>-- | Current state of the Java sub-system.
+<span class="lineno"> 1070 </span>data JavaCodebase =
+<span class="lineno"> 1071 </span>    JavaUninitialized
+<span class="lineno"> 1072 </span>    -- ^ No Java-related commands have been invoked yet.
+<span class="lineno"> 1073 </span>  | JavaInitialized JSS.Codebase
+<span class="lineno"> 1074 </span>    -- ^ At least one Java-related command has been invoked successfully.
+<span class="lineno"> 1075 </span>    -- We cache the resulting 'JSS.Codebase' for subsequent commands.
+<span class="lineno"> 1076 </span>
+<span class="lineno"> 1077 </span>data LLVMGlobalAllocMode
+<span class="lineno"> 1078 </span>  = LLVMAllocConstantGlobals -- ^ constants are allocated, globals need llvm_alloc_global
+<span class="lineno"> 1079 </span>  | LLVMAllocAllGlobals   -- ^ all globals are allocated
+<span class="lineno"> 1080 </span>  | LLVMAllocNoGlobals -- ^ No globals are allocated, use llvm_alloc_global and llvm_alloc_constant
+<span class="lineno"> 1081 </span>  deriving (<span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff">Eq</span></span></span></span>, <span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff">Show</span></span></span></span></span></span>)
+<span class="lineno"> 1082 </span>
+<span class="lineno"> 1083 </span>data TopLevelRW =
+<span class="lineno"> 1084 </span>  TopLevelRW
+<span class="lineno"> 1085 </span>  {
+<span class="lineno"> 1086 </span>    -- | The variable and type naming environment.
+<span class="lineno"> 1087 </span>    <span class="istickedoff"><span class="decl"><span class="istickedoff">rwEnviron</span></span></span> :: Environ
+<span class="lineno"> 1088 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwRebindables</span></span></span> :: RebindableEnv
+<span class="lineno"> 1089 </span>
+<span class="lineno"> 1090 </span>    -- | The current execution position. This is only valid when the
+<span class="lineno"> 1091 </span>    --   interpreter is calling out into saw-central to execute a
+<span class="lineno"> 1092 </span>    --   builtin. Within the interpreter, the current position is
+<span class="lineno"> 1093 </span>    --   either passed around or the position in the current AST
+<span class="lineno"> 1094 </span>    --   element, and those positions should be used instead.
+<span class="lineno"> 1095 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwPosition</span></span></span> :: SS.Pos
+<span class="lineno"> 1096 </span>
+<span class="lineno"> 1097 </span>    -- | The current stack trace. The most recent frame is at the front.
+<span class="lineno"> 1098 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwStackTrace</span></span></span> :: Trace
+<span class="lineno"> 1099 </span>
+<span class="lineno"> 1100 </span>    -- | The current directory stack used by the pushdir/popdir statements.
+<span class="lineno"> 1101 </span>    --   See the notes attached to the pushdir/popdir implementation
+<span class="lineno"> 1102 </span>    --   in the interpreter for an explanation of why we have this.
+<span class="lineno"> 1103 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwDirStack</span></span></span> :: [FilePath]
+<span class="lineno"> 1104 </span>
+<span class="lineno"> 1105 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwJavaCodebase</span></span></span>  :: JavaCodebase -- ^ Current state of Java sub-system.
+<span class="lineno"> 1106 </span>
+<span class="lineno"> 1107 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwProofs</span></span></span>  :: [Value] {- ^ Values, generated anywhere, that represent proofs. -}
 <span class="lineno"> 1108 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwSolverCache</span></span></span> :: Maybe SolverCache
 <span class="lineno"> 1109 </span>  , <span class="istickedoff"><span class="decl"><span class="istickedoff">rwTheoremDB</span></span></span> :: TheoremDB
 <span class="lineno"> 1110 </span>
@@ -1298,7 +1298,7 @@ span.spaces    { background: white }
 <span class="lineno"> 1279 </span><span class="decl"><span class="istickedoff">getStackTrace = gets rwStackTrace</span></span>
 <span class="lineno"> 1280 </span>
 <span class="lineno"> 1281 </span>getSharedContext :: TopLevel SharedContext
-<span class="lineno"> 1282 </span><span class="decl"><span class="istickedoff">getSharedContext = TopLevel_ (rwSharedContext &lt;$&gt; get)</span></span>
+<span class="lineno"> 1282 </span><span class="decl"><span class="istickedoff">getSharedContext = asks roSharedContext</span></span>
 <span class="lineno"> 1283 </span>
 <span class="lineno"> 1284 </span>getJavaCodebase :: TopLevel JSS.Codebase
 <span class="lineno"> 1285 </span><span class="decl"><span class="istickedoff">getJavaCodebase =</span>
@@ -1363,12 +1363,12 @@ span.spaces    { background: white }
 <span class="lineno"> 1344 </span>
 <span class="lineno"> 1345 </span>getPPOpts :: TopLevel PPS.Opts
 <span class="lineno"> 1346 </span><span class="decl"><span class="istickedoff">getPPOpts = do</span>
-<span class="lineno"> 1347 </span><span class="spaces">  </span><span class="istickedoff">sc &lt;- gets rwSharedContext</span>
+<span class="lineno"> 1347 </span><span class="spaces">  </span><span class="istickedoff">sc &lt;- asks roSharedContext</span>
 <span class="lineno"> 1348 </span><span class="spaces">  </span><span class="istickedoff">liftIO $ scGetPPOpts sc</span></span>
 <span class="lineno"> 1349 </span>
 <span class="lineno"> 1350 </span>withPPOpts :: (PPS.Opts -&gt; PPS.Opts) -&gt; IO a -&gt; TopLevel a
 <span class="lineno"> 1351 </span><span class="decl"><span class="nottickedoff">withPPOpts f m = do</span>
-<span class="lineno"> 1352 </span><span class="spaces">  </span><span class="nottickedoff">sc &lt;- gets rwSharedContext</span>
+<span class="lineno"> 1352 </span><span class="spaces">  </span><span class="nottickedoff">sc &lt;- asks roSharedContext</span>
 <span class="lineno"> 1353 </span><span class="spaces">  </span><span class="nottickedoff">liftIO $ scWithPPOpts sc f m</span></span>
 <span class="lineno"> 1354 </span>
 <span class="lineno"> 1355 </span>getProxy :: TopLevel AIGProxy
@@ -1459,7 +1459,7 @@ span.spaces    { background: white }
 <span class="lineno"> 1440 </span>--   text, and the value to store.
 <span class="lineno"> 1441 </span>extendEnv :: SS.Pos -&gt; SS.Name -&gt; SS.Rebindable -&gt; Maybe [Text] -&gt; Value -&gt; TopLevel ()
 <span class="lineno"> 1442 </span><span class="decl"><span class="istickedoff">extendEnv pos name rb doc v = do</span>
-<span class="lineno"> 1443 </span><span class="spaces">     </span><span class="istickedoff">sc &lt;- gets rwSharedContext</span>
+<span class="lineno"> 1443 </span><span class="spaces">     </span><span class="istickedoff">sc &lt;- asks roSharedContext</span>
 <span class="lineno"> 1444 </span><span class="spaces">     </span><span class="istickedoff">let ident = T.mkIdent name</span>
 <span class="lineno"> 1445 </span><span class="spaces">         </span><span class="istickedoff">modname = T.packModName [name]</span>
 <span class="lineno"> 1446 </span><span class="spaces"></span><span class="istickedoff"></span>

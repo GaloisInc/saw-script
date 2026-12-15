@@ -1854,9 +1854,9 @@ span.spaces    { background: white }
 <span class="lineno"> 1835 </span><span class="decl"><span class="istickedoff">failsPrim m = do</span>
 <span class="lineno"> 1836 </span><span class="spaces">  </span><span class="istickedoff">topRO &lt;- getTopLevelRO</span>
 <span class="lineno"> 1837 </span><span class="spaces">  </span><span class="istickedoff">topRW &lt;- getTopLevelRW</span>
-<span class="lineno"> 1838 </span><span class="spaces">  </span><span class="istickedoff">scc &lt;- liftIO $ checkpointSharedContext (rwSharedContext topRW)</span>
+<span class="lineno"> 1838 </span><span class="spaces">  </span><span class="istickedoff">scc &lt;- liftIO $ checkpointSharedContext (roSharedContext topRO)</span>
 <span class="lineno"> 1839 </span><span class="spaces">  </span><span class="istickedoff">x &lt;- liftIO $ Ex.try (runTopLevel m topRO topRW)</span>
-<span class="lineno"> 1840 </span><span class="spaces">  </span><span class="istickedoff">liftIO $ restoreSharedContext scc (rwSharedContext topRW)</span>
+<span class="lineno"> 1840 </span><span class="spaces">  </span><span class="istickedoff">liftIO $ restoreSharedContext scc (roSharedContext topRO)</span>
 <span class="lineno"> 1841 </span><span class="spaces">  </span><span class="istickedoff">case x of</span>
 <span class="lineno"> 1842 </span><span class="spaces">    </span><span class="istickedoff">Left (ex :: Ex.SomeException)</span>
 <span class="lineno"> 1843 </span><span class="spaces">      </span><span class="istickedoff">| Just (e :: PanicSupport.PanicException) &lt;- Ex.fromException ex -&gt;</span>
@@ -1893,7 +1893,7 @@ span.spaces    { background: white }
 <span class="lineno"> 1874 </span><span class="spaces">  </span><span class="istickedoff">Just micros -&gt; do</span>
 <span class="lineno"> 1875 </span><span class="spaces">    </span><span class="istickedoff">topRO &lt;- getTopLevelRO</span>
 <span class="lineno"> 1876 </span><span class="spaces">    </span><span class="istickedoff">topRW &lt;- getTopLevelRW</span>
-<span class="lineno"> 1877 </span><span class="spaces">    </span><span class="istickedoff">let sc = rwSharedContext topRW</span>
+<span class="lineno"> 1877 </span><span class="spaces">    </span><span class="istickedoff">let sc = roSharedContext topRO</span>
 <span class="lineno"> 1878 </span><span class="spaces">    </span><span class="istickedoff">scc &lt;- io $ checkpointSharedContext sc</span>
 <span class="lineno"> 1879 </span><span class="spaces">    </span><span class="istickedoff">res &lt;- io $ timeout micros (runTopLevel m topRO topRW)</span>
 <span class="lineno"> 1880 </span><span class="spaces">    </span><span class="istickedoff">case res of</span>

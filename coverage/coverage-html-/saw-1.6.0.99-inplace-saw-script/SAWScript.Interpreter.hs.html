@@ -1434,7 +1434,7 @@ span.spaces    { background: white }
 <span class="lineno"> 1415 </span>
 <span class="lineno"> 1416 </span>-- | Hook for AutoMatch
 <span class="lineno"> 1417 </span>stmtInterpreter :: StmtInterpreter
-<span class="lineno"> 1418 </span><span class="decl"><span class="nottickedoff">stmtInterpreter ro rw stmts = do</span>
+<span class="lineno"> 1418 </span><span class="decl"><span class="nottickedoff">stmtInterpreter ro _rw stmts = do</span>
 <span class="lineno"> 1419 </span><span class="spaces">  </span><span class="nottickedoff">-- What AutoMatch provides is supposed to be a full script for the</span>
 <span class="lineno"> 1420 </span><span class="spaces">  </span><span class="nottickedoff">-- syntactic top level, not a do-block. Run it with interpretTopStmt</span>
 <span class="lineno"> 1421 </span><span class="spaces">  </span><span class="nottickedoff">-- so as to (a) get the right behavior (as long as interpretTopStmt</span>
@@ -1464,7 +1464,7 @@ span.spaces    { background: white }
 <span class="lineno"> 1445 </span><span class="spaces">  </span><span class="nottickedoff">(ro', rw', tcenv) &lt;- buildTopLevelEnv opts scriptArgv tlhook pshook</span>
 <span class="lineno"> 1446 </span><span class="spaces"></span><span class="nottickedoff"></span>
 <span class="lineno"> 1447 </span><span class="spaces">  </span><span class="nottickedoff">-- however, let's keep the user's printing options</span>
-<span class="lineno"> 1448 </span><span class="spaces">  </span><span class="nottickedoff">ppopts &lt;- scGetPPOpts $ rwSharedContext rw</span>
+<span class="lineno"> 1448 </span><span class="spaces">  </span><span class="nottickedoff">ppopts &lt;- scGetPPOpts $ roSharedContext ro</span>
 <span class="lineno"> 1449 </span><span class="spaces"></span><span class="nottickedoff"></span>
 <span class="lineno"> 1450 </span><span class="spaces">  </span><span class="nottickedoff">let (msgs, (stmts', tcenv')) = Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts</span>
 <span class="lineno"> 1451 </span><span class="spaces">  </span><span class="nottickedoff">let dispatch msg = case msg of</span>
@@ -1633,32 +1633,32 @@ span.spaces    { background: white }
 <span class="lineno"> 1614 </span><span class="spaces">         </span><span class="istickedoff">_ -&gt; return Nothing</span>
 <span class="lineno"> 1615 </span><span class="spaces">       </span><span class="istickedoff">Crucible.withHandleAllocator $ \halloc -&gt; do</span>
 <span class="lineno"> 1616 </span><span class="spaces">       </span><span class="istickedoff">let ro0 = TopLevelRO</span>
-<span class="lineno"> 1617 </span><span class="spaces">                   </span><span class="istickedoff">{ roOptions = opts</span>
-<span class="lineno"> 1618 </span><span class="spaces">                   </span><span class="istickedoff">, roArgv = scriptArgv</span>
-<span class="lineno"> 1619 </span><span class="spaces">                   </span><span class="istickedoff">, roHandleAlloc = halloc</span>
-<span class="lineno"> 1620 </span><span class="spaces">                   </span><span class="istickedoff">, roProxy = proxy</span>
-<span class="lineno"> 1621 </span><span class="spaces">                   </span><span class="istickedoff">, roInitWorkDir = currDir</span>
-<span class="lineno"> 1622 </span><span class="spaces">                   </span><span class="istickedoff">, roBasicSS = ss</span>
-<span class="lineno"> 1623 </span><span class="spaces">                   </span><span class="istickedoff">}</span>
-<span class="lineno"> 1624 </span><span class="spaces">       </span><span class="istickedoff">let bic = BuiltinContext {</span>
-<span class="lineno"> 1625 </span><span class="spaces">                   </span><span class="istickedoff">biSharedContext = sc</span>
-<span class="lineno"> 1626 </span><span class="spaces">                 </span><span class="istickedoff">, biBasicSS = ss</span>
-<span class="lineno"> 1627 </span><span class="spaces">                 </span><span class="istickedoff">}</span>
-<span class="lineno"> 1628 </span><span class="spaces">       </span><span class="istickedoff">ce0 &lt;- CEnv.initCryptolEnv sc</span>
-<span class="lineno"> 1629 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 1630 </span><span class="spaces">       </span><span class="istickedoff">jvmTrans &lt;- CJ.mkInitialJVMContext <span class="nottickedoff">halloc</span></span>
-<span class="lineno"> 1631 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 1632 </span><span class="spaces">       </span><span class="istickedoff">let ?rcx = RunCtx { rcxTLHook = <span class="nottickedoff">tlhook</span>, rcxPSHook = pshook }</span>
-<span class="lineno"> 1633 </span><span class="spaces">       </span><span class="istickedoff">let (environ, tcenv) = primEnviron opts bic ce0</span>
-<span class="lineno"> 1634 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno"> 1635 </span><span class="spaces">       </span><span class="istickedoff">let rw0 = TopLevelRW</span>
-<span class="lineno"> 1636 </span><span class="spaces">                   </span><span class="istickedoff">{ rwEnviron = environ</span>
-<span class="lineno"> 1637 </span><span class="spaces">                   </span><span class="istickedoff">, rwRebindables = Map.empty</span>
-<span class="lineno"> 1638 </span><span class="spaces">                   </span><span class="istickedoff">, rwPosition = <span class="nottickedoff">SS.Unknown</span></span>
-<span class="lineno"> 1639 </span><span class="spaces">                   </span><span class="istickedoff">, rwStackTrace = Trace.empty</span>
-<span class="lineno"> 1640 </span><span class="spaces">                   </span><span class="istickedoff">, rwDirStack   = []</span>
-<span class="lineno"> 1641 </span><span class="spaces">                   </span><span class="istickedoff">, rwProofs     = []</span>
-<span class="lineno"> 1642 </span><span class="spaces">                   </span><span class="istickedoff">, rwSharedContext = sc</span>
+<span class="lineno"> 1617 </span><span class="spaces">                   </span><span class="istickedoff">{ roSharedContext = sc</span>
+<span class="lineno"> 1618 </span><span class="spaces">                   </span><span class="istickedoff">, roOptions = opts</span>
+<span class="lineno"> 1619 </span><span class="spaces">                   </span><span class="istickedoff">, roArgv = scriptArgv</span>
+<span class="lineno"> 1620 </span><span class="spaces">                   </span><span class="istickedoff">, roHandleAlloc = halloc</span>
+<span class="lineno"> 1621 </span><span class="spaces">                   </span><span class="istickedoff">, roProxy = proxy</span>
+<span class="lineno"> 1622 </span><span class="spaces">                   </span><span class="istickedoff">, roInitWorkDir = currDir</span>
+<span class="lineno"> 1623 </span><span class="spaces">                   </span><span class="istickedoff">, roBasicSS = ss</span>
+<span class="lineno"> 1624 </span><span class="spaces">                   </span><span class="istickedoff">}</span>
+<span class="lineno"> 1625 </span><span class="spaces">       </span><span class="istickedoff">let bic = BuiltinContext {</span>
+<span class="lineno"> 1626 </span><span class="spaces">                   </span><span class="istickedoff">biSharedContext = sc</span>
+<span class="lineno"> 1627 </span><span class="spaces">                 </span><span class="istickedoff">, biBasicSS = ss</span>
+<span class="lineno"> 1628 </span><span class="spaces">                 </span><span class="istickedoff">}</span>
+<span class="lineno"> 1629 </span><span class="spaces">       </span><span class="istickedoff">ce0 &lt;- CEnv.initCryptolEnv sc</span>
+<span class="lineno"> 1630 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 1631 </span><span class="spaces">       </span><span class="istickedoff">jvmTrans &lt;- CJ.mkInitialJVMContext <span class="nottickedoff">halloc</span></span>
+<span class="lineno"> 1632 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 1633 </span><span class="spaces">       </span><span class="istickedoff">let ?rcx = RunCtx { rcxTLHook = <span class="nottickedoff">tlhook</span>, rcxPSHook = pshook }</span>
+<span class="lineno"> 1634 </span><span class="spaces">       </span><span class="istickedoff">let (environ, tcenv) = primEnviron opts bic ce0</span>
+<span class="lineno"> 1635 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno"> 1636 </span><span class="spaces">       </span><span class="istickedoff">let rw0 = TopLevelRW</span>
+<span class="lineno"> 1637 </span><span class="spaces">                   </span><span class="istickedoff">{ rwEnviron = environ</span>
+<span class="lineno"> 1638 </span><span class="spaces">                   </span><span class="istickedoff">, rwRebindables = Map.empty</span>
+<span class="lineno"> 1639 </span><span class="spaces">                   </span><span class="istickedoff">, rwPosition = <span class="nottickedoff">SS.Unknown</span></span>
+<span class="lineno"> 1640 </span><span class="spaces">                   </span><span class="istickedoff">, rwStackTrace = Trace.empty</span>
+<span class="lineno"> 1641 </span><span class="spaces">                   </span><span class="istickedoff">, rwDirStack   = []</span>
+<span class="lineno"> 1642 </span><span class="spaces">                   </span><span class="istickedoff">, rwProofs     = []</span>
 <span class="lineno"> 1643 </span><span class="spaces">                   </span><span class="istickedoff">, rwSolverCache = mb_cache</span>
 <span class="lineno"> 1644 </span><span class="spaces">                   </span><span class="istickedoff">, rwTheoremDB = emptyTheoremDB</span>
 <span class="lineno"> 1645 </span><span class="spaces">                   </span><span class="istickedoff">, rwJVMTrans   = jvmTrans</span>
@@ -3145,7 +3145,7 @@ span.spaces    { background: white }
 <span class="lineno"> 3126 </span>
 <span class="lineno"> 3127 </span>modifyPPOpts :: (PPS.Opts -&gt; PPS.Opts) -&gt; TopLevel ()
 <span class="lineno"> 3128 </span><span class="decl"><span class="istickedoff">modifyPPOpts f = do</span>
-<span class="lineno"> 3129 </span><span class="spaces">  </span><span class="istickedoff">sc &lt;- gets rwSharedContext</span>
+<span class="lineno"> 3129 </span><span class="spaces">  </span><span class="istickedoff">sc &lt;- asks roSharedContext</span>
 <span class="lineno"> 3130 </span><span class="spaces">  </span><span class="istickedoff">liftIO $ scModifyPPOpts sc f</span></span>
 <span class="lineno"> 3131 </span>
 <span class="lineno"> 3132 </span>set_ascii :: Bool -&gt; TopLevel ()
