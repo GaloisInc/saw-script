@@ -167,9 +167,8 @@ searchCmd str
 
      tcenv <- getTCIncremental
      ro <- getTopLevelRO
-     rw <- getTopLevelRW
      ppopts <- getPPOpts
-     let sc = rwSharedContext rw
+     let sc = roSharedContext ro
      let opts = roOptions ro
      pat <- liftIO $
          Loader.readSchemaPattern sc opts replFileName tcenv str
@@ -303,9 +302,8 @@ typeOfCmd str
   | otherwise = do
      tcenv <- getTCIncremental
      ro <- getTopLevelRO
-     rw <- getTopLevelRW
      ppopts <- getPPOpts
-     let sc = rwSharedContext rw
+     let sc = roSharedContext ro
          opts = roOptions ro
      (schema, _expr) <- liftIO $
          Loader.readExpression sc opts ppopts replFileName tcenv str
@@ -408,9 +406,8 @@ executeSAWScriptText str = exceptionProtect $ do
   tlhook <- getTLHook
   pshook <- getPSHook
   ro <- getTopLevelRO
-  rw <- getTopLevelRW
   ppopts <- getPPOpts
-  let sc = rwSharedContext rw
+  let sc = roSharedContext ro
       opts = roOptions ro
   tcenv0 <- getTCIncremental
   ctx <- do

@@ -1835,9 +1835,9 @@ failsPrim :: TopLevel SV.Value -> TopLevel ()
 failsPrim m = do
   topRO <- getTopLevelRO
   topRW <- getTopLevelRW
-  scc <- liftIO $ checkpointSharedContext (rwSharedContext topRW)
+  scc <- liftIO $ checkpointSharedContext (roSharedContext topRO)
   x <- liftIO $ Ex.try (runTopLevel m topRO topRW)
-  liftIO $ restoreSharedContext scc (rwSharedContext topRW)
+  liftIO $ restoreSharedContext scc (roSharedContext topRO)
   case x of
     Left (ex :: Ex.SomeException)
       | Just (e :: PanicSupport.PanicException) <- Ex.fromException ex ->
@@ -1874,7 +1874,7 @@ timeoutHandlePrim millis m hdl = case safeInt (millis * 1000) of
   Just micros -> do
     topRO <- getTopLevelRO
     topRW <- getTopLevelRW
-    let sc = rwSharedContext topRW
+    let sc = roSharedContext topRO
     scc <- io $ checkpointSharedContext sc
     res <- io $ timeout micros (runTopLevel m topRO topRW)
     case res of

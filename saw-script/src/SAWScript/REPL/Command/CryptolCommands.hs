@@ -33,7 +33,7 @@ import CryptolSAWCore.GlobalCryptolEnv (eModuleEnv)
 
 import qualified SAWSupport.Pretty as PPS
 
-import SAWCentral.Value (TopLevelRW(..))
+import SAWCentral.Value (TopLevelRO(..))
 
 import SAWScript.REPL.Monad
 
@@ -92,5 +92,5 @@ cbrowseCmd args =
 
 getModEnv :: REPL Browse.ModuleEnv
 getModEnv = do
-  rw <- getTopLevelRW
-  liftIO $ eModuleEnv (rwSharedContext rw)
+  ro <- getTopLevelRO
+  liftIO $ eModuleEnv (roSharedContext ro)

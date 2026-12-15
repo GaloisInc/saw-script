@@ -1057,7 +1057,8 @@ rwModifyCryptolEnv f rw =
 -- | TopLevel Read-Only Environment.
 data TopLevelRO =
   TopLevelRO
-  { roOptions       :: Options
+  { roSharedContext :: SharedContext
+  , roOptions       :: Options
   , roArgv          :: [Text]
   , roHandleAlloc   :: Crucible.HandleAllocator
   , roProxy         :: AIGProxy
@@ -1104,7 +1105,6 @@ data TopLevelRW =
   , rwJavaCodebase  :: JavaCodebase -- ^ Current state of Java sub-system.
 
   , rwProofs  :: [Value] {- ^ Values, generated anywhere, that represent proofs. -}
-  , rwSharedContext :: SharedContext
   , rwSolverCache :: Maybe SolverCache
   , rwTheoremDB :: TheoremDB
 
@@ -1279,7 +1279,7 @@ getStackTrace :: TopLevel Trace
 getStackTrace = gets rwStackTrace
 
 getSharedContext :: TopLevel SharedContext
-getSharedContext = TopLevel_ (rwSharedContext <$> get)
+getSharedContext = asks roSharedContext
 
 getJavaCodebase :: TopLevel JSS.Codebase
 getJavaCodebase =
@@ -1344,12 +1344,12 @@ getOptions = TopLevel_ (asks roOptions)
 
 getPPOpts :: TopLevel PPS.Opts
 getPPOpts = do
-  sc <- gets rwSharedContext
+  sc <- asks roSharedContext
   liftIO $ scGetPPOpts sc
 
 withPPOpts :: (PPS.Opts -> PPS.Opts) -> IO a -> TopLevel a
 withPPOpts f m = do
-  sc <- gets rwSharedContext
+  sc <- asks roSharedContext
   liftIO $ scWithPPOpts sc f m
 
 getProxy :: TopLevel AIGProxy
@@ -1440,7 +1440,7 @@ addJVMTrans trans = do
 --   text, and the value to store.
 extendEnv :: SS.Pos -> SS.Name -> SS.Rebindable -> Maybe [Text] -> Value -> TopLevel ()
 extendEnv pos name rb doc v = do
-     sc <- gets rwSharedContext
+     sc <- asks roSharedContext
      let ident = T.mkIdent name
          modname = T.packModName [name]
 
