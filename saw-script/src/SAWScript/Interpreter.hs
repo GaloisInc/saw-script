@@ -1626,6 +1626,24 @@ buildTopLevelEnv opts scriptArgv tlhook pshook = do
 
        jvmTrans <- CJ.mkInitialJVMContext halloc
 
+       -- `?rcx` is threaded through much of the interpreter as an
+       -- implicit argument in order to capture the subshell hook
+       -- functions. They can't live in `TopLevel` as long as that
+       -- lives in saw-central, because they need to mention the
+       -- `TCIncremental` type, which isn't available there. See
+       -- the definition of `RunCtx`.
+       --
+       -- `?basicSS` is passed down into the primitives table (only)
+       -- as an implicit argument, because the primitive embedding
+       -- scheme is unable to extract it from `TopLevelRO`. The
+       -- SAWScript @basic_ss@ value is a pure plain value in the
+       -- SAWScript type system, which means it has no access to the
+       -- interpreter state in `TopLevel`. (While it's possible to
+       -- embed /functions/ in `TopLevel` as "pure" values in
+       -- SAWScript, the mechanism by which that operates only works
+       -- for functions, not plain values.) Therefore we need this
+       -- hack to make the value available.
+       --
        let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
        let ?basicSS = ss
        let (environ, tcenv) = primEnviron ce0
