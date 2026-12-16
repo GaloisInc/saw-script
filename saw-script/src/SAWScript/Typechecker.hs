@@ -3224,6 +3224,12 @@ generalizeSubstitute (names, s) pat e t =
 --
 --   The "foralls" argument is a set of tyvars that were mentioned
 --   explicitly and should be forall-bound.
+--
+--   The list arguments represent a list of declarations, and are
+--   expected to have the same length and be in the same order, so
+--   corresponding entries match up. It is convenient both here and in
+--   the caller to pass them unzipped.
+--
 generalizeMany ::
     Map Name Pos -> [Pattern] -> [OutExpr] -> [Type] ->
     TI [(Pattern, OutExpr, Schema)]
