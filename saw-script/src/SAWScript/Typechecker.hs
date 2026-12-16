@@ -3201,7 +3201,7 @@ generalize foralls tys = do
 --   scheme from the `DeclGroup` had to be passed in and used in
 --   preference, because the types in the pattern would contain the
 --   wrong type variables... even after this code was fixed to update
---   the patterns with the generalize results. It was never clear what
+--   the patterns with the generalized results. It was never clear what
 --   was going on (might have been related to #3542 somehow, for
 --   example) ...which means it may still be a problem even after many
 --   other things have been changed and fixed. Beware.
