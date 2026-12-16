@@ -531,7 +531,7 @@ instance AppSubst NamedType where
 -- type an unresolved unification variable, without this cleaning
 -- process it could be resolved differently in the parent and the
 -- subshell, and then assigned a value in the subshell inconsistent
--- with the resolution in the parent, and that would breaks type
+-- with the resolution in the parent, and that would break type
 -- soundness.
 
 cleanForCapture :: PPS.Opts -> TCIncremental -> TCIncremental
