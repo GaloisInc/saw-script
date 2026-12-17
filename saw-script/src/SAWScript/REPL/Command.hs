@@ -423,10 +423,10 @@ executeSAWScriptText str = exceptionProtect $ do
   (stmts, tcenv1) <- liftTopLevel $ liftIO $
           Loader.readREPLText sc opts ppopts replFileName tcenv0 ctx str
   mbPst <- getProofState
-  tcenv2 <- case mbPst of
-      Nothing -> liftTopLevel (interpretReplStmts tlhook pshook tcenv1 stmts)
-      Just _  -> liftProofScript (interpretReplStmts tlhook pshook tcenv1 stmts)
-  putTCIncremental tcenv2
+  case mbPst of
+      Nothing -> liftTopLevel (interpretReplStmts tlhook pshook stmts)
+      Just _  -> liftProofScript (interpretReplStmts tlhook pshook stmts)
+  putTCIncremental tcenv1
 
 
 ------------------------------------------------------------

@@ -132,11 +132,9 @@ module SAWCentral.Value (
     putJVMTrans,
     -- XXX: apparently unused
     addJVMTrans,
-    -- used by SAWCentral.Crucible.LLVM.Builtins, SAWScript.Interpreter
-    --    ... the use in LLVM is the abusive insertion done by llvm_compositional_extract
-    --    XXX: we're going to need to clean that up
-    extendEnv,
-    extendEnvMulti,
+    -- used by SAWScript.Interpreter
+    typedTermOfString,
+    typedTermOfBool,
     -- used by various places in SAWCentral.Crucible, SAWCentral.Builtins
     --    XXX: it wraps TopLevel rather than being part of it; is that necessary?
     CrucibleSetup,
@@ -221,7 +219,6 @@ import System.FilePath((</>))
 
 import qualified Data.AIG as AIG
 
-import SAWSupport.Position
 import qualified SAWSupport.ScopedMap as ScopedMap
 import SAWSupport.ScopedMap (ScopedMap)
 import qualified SAWSupport.Pretty as PPS (Opts, Doc, renderText, ppStringLiteral)
@@ -229,7 +226,6 @@ import qualified SAWSupport.ConsoleSupport as Cons (Fatal(..))
 
 import qualified SAWCore.Console as Cons
 
-import SAWCentral.Panic (panic)
 import SAWCentral.Trace (Trace)
 import qualified SAWCentral.Trace as Trace
 
@@ -271,7 +267,6 @@ import qualified SAWCore.Simulator.Concrete as Concrete
 import qualified Cryptol.Eval as C
 import qualified Cryptol.Eval.Concrete as C
 import qualified Cryptol.TypeCheck.AST as Cryptol
-import qualified Cryptol.Utils.Ident as T (mkIdent, packModName)
 
 import CryptolSAWCore.Cryptol (exportValueWithSchema)
 import qualified CryptolSAWCore.Pretty as CryPP
@@ -1427,114 +1422,7 @@ addJVMTrans trans = do
   let jvmt = rwJVMTrans rw
   putTopLevelRW ( rw { rwJVMTrans = trans <> jvmt })
 
--- | Add a variable to the SAWScript environment. Takes a position
---   (this will be reported as the definition position later as
---   needed), the name, whether it's rebindable, optionally a help
---   text, and the value to store.
-extendEnv :: SS.Pos -> SS.Name -> SS.Rebindable -> Maybe [Text] -> Value -> TopLevel ()
-extendEnv pos name rb doc v = do
-     sc <- asks roSharedContext
-     let ident = T.mkIdent name
-         modname = T.packModName [name]
-
-     -- Update the SAWScript environment.
-     Environ varenv ce <- gets rwEnviron
-     rbenv <- gets rwRebindables
-     let (varenv', rbenv') = case rb of
-           SS.ReadOnlyVar ->
-             -- If we replace a rebindable variable at the top level with a
-             -- readonly one, the readonly version in varenv will hide it
-             -- ever after. We ought to remove it from rbenv; however, it's
-             -- not easy to know here whether we're at the top level or not.
-             -- FUTURE: maybe this will become easier in the long run.
-             let ve' = ScopedMap.insert name (pos, v, doc) varenv in
-             (ve', rbenv)
-           SS.RebindableVar ->
-             -- The typechecker restricts this to happen only at the
-             -- top level and only if any existing variable is already
-             -- rebindable, so we don't have to update varenv.
-             let re' = Map.insert name (pos, v) rbenv in
-             (varenv, re')
-
-     -- Mirror the value into the Cryptol environment if appropriate.
-     ce' <-
-       io $ case v of
-         VTerm t ->
-           CEnv.bindExtraVar sc (ident, t) ce
-         VType s ->
-           CEnv.bindTySyn sc (ident, s) ce
-         VInteger n ->
-           CEnv.bindIntegerType sc (ident, n) ce
-         VCryptolModule m ->
-           CEnv.bindExtCryptolModule sc (modname, m) ce
-         VString s ->
-           do tt <- typedTermOfString sc (Text.unpack s)
-              CEnv.bindExtraVar sc (ident, tt) ce
-         VBool b ->
-           do tt <- typedTermOfBool sc b
-              CEnv.bindExtraVar sc (ident, tt) ce
-         _ ->
-           pure ce
-
-     -- Drop the new bits into place.
-     modify (\rw -> rw {
-         rwEnviron = Environ varenv' ce',
-         rwRebindables = rbenv'
-     })
-
--- | Multiple version of `extendEnv`, for mutually recursive
---   declaration groups. The argument is a list of arguments for
---   `extendEnv`... except that the value is a function that
---   (circularly) takes the resulting environment with all the new
---   values already added.
-extendEnvMulti :: [(SS.Pos, SS.Name, SS.Rebindable, Maybe [Text], Environ -> Value)] -> TopLevel ()
-extendEnvMulti bindings = do
-
-     -- Update the SAWScript environment.
-     Environ varenv cryenv <- gets rwEnviron
-
-     -- Insert all the bindings at once, and feed the final resulting
-     -- interpreter environment into each value. This circular
-     -- definition only works because of laziness and it's only legal
-     -- when the pieces are in a single let-block.
-     --
-     -- Only allow lambda values because that's the only use case
-     -- (functions in mutually recursive "rec" sets) and it lets us
-     -- ignore the Cryptol environment.
-     --
-     -- Be sure to insert v'' (rather than v) so the checks are
-     -- actually performed.
-     let insert (pos, name, rb, doc, fv) tmpenv =
-             let v = fv environ'
-                 v' = case v of
-                     VLambda{} -> v
-                     _ ->
-                         -- Because we need IO to print values
-                         -- properly, and we can't have IO (or any
-                         -- monad) in here because it will mess up the
-                         -- circular reference, we'll have to
-                         -- ugly-print the value. Should be enough if
-                         -- the panic does ever happen somehow...
-                         panic "extendEnvMulti" [
-                             "Non-lambda value: " <> uglyValue v,
-                             "Source position: " <> ppPosition pos
-                         ]
-                 v'' = case rb of
-                     SS.ReadOnlyVar -> v'
-                     SS.RebindableVar ->
-                         -- "rec" declarations can't be rebindable
-                         panic "extendEnvMulti" [
-                             "Rebindable variable: " <> name,
-                             "Source position: " <> ppPosition pos
-                         ]
-             in
-             ScopedMap.insert name (pos, v'', doc) tmpenv
-         varenv' = foldr insert varenv bindings
-         environ' = Environ varenv' cryenv
-
-     -- Drop the new bits into place.
-     modify (\rw -> rw { rwEnviron = environ' })
-
+-- FUTURE: move to cryptol-saw-core somewhere
 typedTermOfString :: SharedContext -> String -> IO TypedTerm
 typedTermOfString sc str =
   do let schema = Cryptol.tMono (Cryptol.tString (length str))
@@ -1546,6 +1434,7 @@ typedTermOfString sc str =
      trm <- scVector sc byteT ts
      pure (TypedTerm (TypedTermSchema schema) trm)
 
+-- FUTURE: move to cryptol-saw-core somewhere
 typedTermOfBool :: SharedContext -> Bool -> IO TypedTerm
 typedTermOfBool sc b =
   do let schema = Cryptol.tMono Cryptol.tBit

@@ -1,0 +1,11 @@
+x <- return [];
+y <- return [];
+:type x
+:type y
+
+let x' = [x, [3]];
+let y' = [y, [()]];
+:type x
+:type y
+:type x'
+:type y'

@@ -1,8 +1,6 @@
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {-# LANGUAGE OverloadedStrings #-}
--- See Note [-Wincomplete-uni-patterns and irrefutable patterns]
-{-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 
 {- |
 Module      : SAWScript.Typechecker
@@ -516,14 +514,25 @@ instance AppSubst NamedType where
 -- Therefore, scan the environment and replace any loose unification
 -- variables with abstract types.
 --
--- XXX: we may then proceed to generate new unification variables with
--- the same IDs as were generated elsewhere downstream. This is also
--- not a problem, as long as those variables don't escape. For now,
--- they also can't, for the same reasons. But we will probably want to
--- lift the clumsy restriction on unification variables appearing in
--- top-level bindings, at which point we'll need to restrict them
--- explicitly from "let rebindable" unless we fix this properly by
--- using a global ID supply.
+-- We may then proceed to generate new unification variables with the
+-- same IDs as were generated elsewhere downstream. This is also not a
+-- problem, because the parent and subshell typing environments do not
+-- share state and are never merged. However, we need to make sure
+-- that any _values_ that escape from the subshell remain well typed
+-- in the parent environment. Locking down outstanding unification
+-- variables helps prevent that if we were to introduce more
+-- mutability.
+--
+-- Currently the only objects that can be updated from a subshell are
+-- those bound in the parent with "let rebindable". These are always
+-- let-bindings, so they pass through `generalize` and don't contain
+-- unresolved unification variables. If we were to relax that and
+-- allow for example @rebindable x <- return []@, which leaves @x@'s
+-- type an unresolved unification variable, without this cleaning
+-- process it could be resolved differently in the parent and the
+-- subshell, and then assigned a value in the subshell inconsistent
+-- with the resolution in the parent, and that would break type
+-- soundness.
 
 cleanForCapture :: PPS.Opts -> TCIncremental -> TCIncremental
 cleanForCapture ppopts incr =
@@ -3104,28 +3113,18 @@ inferSingleStmt prov ctx s = do
 -- decls
 --
 
--- | Create a type schema for a list of mutually referential
---   declarations out of their free vars.
---
---   (This creates names for any remaining unification vars, so
---   potentially updates the expression.)
---
---   The "foralls" argument is a set of tyvars that were mentioned
---   explicitly and should be forall-bound.
-generalize ::
-    Map Name Pos -> [Pattern] -> [OutExpr] -> [Type] ->
-    TI [(Pattern, OutExpr, Schema)]
-generalize foralls pats0 es0 ts0 = do
-    -- first, substitute away any resolved unification variables
-    -- in both the expressions and types.
-    pats <- applyCurrentSubst pats0
-    es <- applyCurrentSubst es0
-    ts <- applyCurrentSubst ts0
+-- | Type alias for the result of `generalize`
+type GeneralizeSubstitution = ([(SchemaNameProvenance, Name)], Subst)
 
-    -- Extract lists of any unification vars and named type vars that
-    -- still appear.
-    let is0 = unifyVars ts
-    let bs0 = Util.namedTyVars ts
+-- | Given a list of types, examine it to find its free unification
+--   vars and named type vars, then prepare a list of new forall-bound
+--   tyvars and a substitution that inserts them. Assumes the types are
+--   up to date; i.e., run `applyCurrentSubst` before coming here.
+generalize ::
+    Map Name Pos -> [Type] -> TI GeneralizeSubstitution
+generalize foralls tys = do
+    let is0 = unifyVars tys
+    let bs0 = Util.namedTyVars tys
 
     -- Drop any unification vars and named type vars that we
     -- shouldn't forall-bind.
@@ -3186,15 +3185,84 @@ generalize foralls pats0 es0 ts0 = do
     let inames = [ (SchemaNameImplicit (Pos.getPos prov), n) | (_i, prov, n) <- is3 ]
     let bnames = [ (SchemaNameExplicit pos, x) | (x, pos) <- bs2 ]
 
-    let mk pat e t =
-          let pat' = appSubst s pat
-              e' = appSubst s e
-              t' = appSubst s t
-          in
-          (pat', e', Forall (inames ++ bnames) t')
+    pure (inames ++ bnames, s)
 
-    return $ zipWith3 mk pats es ts
+-- | Given a generalize substitution, apply it to a declaration
+--   (a pattern, body expression, and type).
+--
+--   `applyCurrentSubst` should have already been run on all of them.
+--
+--   Prior to #3541 and the associated series of changes that shifted
+--   all type handling to the typechecker, there was code in the
+--   interpreter that added types to the interpreter's environment
+--   along with variables when executing patterns. That code
+--   (@bindPattern@) exhibited an issue where, for patterns in a
+--   `DeclGroup` belonging to a polymorphic declaration, the type
+--   scheme from the `DeclGroup` had to be passed in and used in
+--   preference, because the types in the pattern would contain the
+--   wrong type variables... even after this code was fixed to update
+--   the patterns with the generalized results. It was never clear what
+--   was going on (might have been related to #3542 somehow, for
+--   example) ...which means it may still be a problem even after many
+--   other things have been changed and fixed. Beware.
+--
+generalizeSubstitute ::
+    GeneralizeSubstitution -> Pattern -> Expr -> Type ->
+    (Pattern, Expr, Schema)
+generalizeSubstitute (names, s) pat e t =
+    let pat' = appSubst s pat
+        e' = appSubst s e
+        t' = appSubst s t
+    in
+    (pat', e', Forall names t')
 
+-- | Create a type schema for a list of potentially mutually-
+--   referential declarations out of their free type vars.
+--
+--   (This creates names for any remaining unification vars, so
+--   in general updates the declarations.)
+--
+--   The "foralls" argument is a set of tyvars that were mentioned
+--   explicitly and should be forall-bound.
+--
+--   The list arguments represent a list of declarations, and are
+--   expected to have the same length and be in the same order, so
+--   corresponding entries match up. It is convenient both here and in
+--   the caller to pass them unzipped.
+--
+generalizeMany ::
+    Map Name Pos -> [Pattern] -> [OutExpr] -> [Type] ->
+    TI [(Pattern, OutExpr, Schema)]
+generalizeMany foralls pats0 es0 ts0 = do
+    -- first, substitute away any resolved unification variables
+    -- in both the expressions and types.
+    pats <- applyCurrentSubst pats0
+    es <- applyCurrentSubst es0
+    ts <- applyCurrentSubst ts0
+
+    gsubst <- generalize foralls ts
+    pure $ zipWith3 (generalizeSubstitute gsubst) pats es ts
+
+-- | Create a type schema for a single declaration out of its free
+--   type vars.
+--
+--   (This creates names for any remaining unification vars, so
+--   in general updates the declaration.)
+--
+--   The "foralls" argument is a set of tyvars that were mentioned
+--   explicitly and should be forall-bound.
+generalizeOne ::
+    Map Name Pos -> Pattern -> OutExpr -> Type ->
+    TI (Pattern, OutExpr, Schema)
+generalizeOne foralls pat0 e0 t0 = do
+    -- first, substitute away any resolved unification variables
+    -- in both the expressions and types.
+    pat <- applyCurrentSubst pat0
+    e <- applyCurrentSubst e0
+    t <- applyCurrentSubst t0
+
+    gsubst <- generalize foralls [t]
+    pure $ generalizeSubstitute gsubst pat e t
 
 -- | Check that a type is a function and isn't a plain value, in order
 --   to reject recursive values in "rec" definitions. Otherwise they
@@ -3260,7 +3328,7 @@ inferDecl rebindable d@(Decl pos pat _ e) = do
     pat' <- checkPattern rebindable t pat
 
     -- Use `generalize` to build the type scheme.
-    ~[(pat'', e1, s)] <- generalize foralls' [pat'] [e'] [t]
+    (pat'', e1, s) <- generalizeOne foralls' pat' e' t
 
     -- Drop the abstract type variables
     popScope
@@ -3320,7 +3388,7 @@ inferRecDecls ds = do
 
     -- Run generalize and get back a list of updated expressions and
     -- type schemes.
-    patetys <- generalize foralls' pats' es tys
+    patetys <- generalizeMany foralls' pats' es tys
 
     -- Drop the abstract type variables.
     popScope
@@ -3990,28 +4058,3 @@ lookupValue x incr =
     case ScopedMap.lookup x $ tciVarEnv incr of
         Nothing -> Nothing
         Just (pos, lc, rb, ty, _magic) -> Just (pos, lc, rb, ty)
-
-
-{-
-Note [-Wincomplete-uni-patterns and irrefutable patterns]
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Various parts of SAW use irrefutable patterns in functions that assume that
-their arguments have particular shapes. For example, inferDecl in this module
-matches on ~[(e1,s)] with an irrefutable pattern because it assumes the
-invariant that the list will have exactly one element. This lets inferDecl be
-slightly lazier when evaluated.
-
-Unfortunately, this use of irrefutable patterns is at odds with the
--Wincomplete-uni-patterns warning. At present, -Wincomplete-uni-patterns will
-produce a warning for any irrefutable pattern that does not cover all possible
-data constructors. While we could rewrite functions like `inferDecl` to
-explicitly provide a fall-through case, that would change its strictness
-properties. As a result, we simply disable -Wincomplete-uni-patterns warnings
-in each part of SAW that uses irrefutable patterns.
-
-Arguably, -Wincomplete-uni-patterns shouldn't be producing warnings for
-irrefutable patterns at all. GHC issue #14800
-(https://gitlab.haskell.org/ghc/ghc/-/issues/14800) proposes this idea.
-If that issue is fixed in the future, we may want to reconsider whether we want
-to disable -Wincomplete-uni-patterns.
--}

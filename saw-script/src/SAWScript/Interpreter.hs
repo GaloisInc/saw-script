@@ -13,9 +13,6 @@ Stability   : provisional
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE StandaloneDeriving #-}
--- See Note [-Wincomplete-uni-patterns and irrefutable patterns] in
--- SAWScript.Typechecker
-{-# OPTIONS_GHC -Wno-incomplete-uni-patterns #-}
 
 module SAWScript.Interpreter
   ( TopLevelShellHook,
@@ -32,7 +29,6 @@ import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Reader (asks, ask)
 import Control.Monad.State (gets, get, put, modify)
 import qualified Data.ByteString as BS
-import Data.Foldable (foldlM)
 import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Map as Map
 import Data.Map ( Map )
@@ -56,6 +52,7 @@ import qualified Text.LLVM.AST as LLVM (Type)
 import qualified Lang.JVM.Codebase as JSS
 
 import qualified Cryptol.TypeCheck.AST as Cryptol
+import qualified Cryptol.Utils.Ident as Cryptol (mkIdent, packModName)
 
 import qualified Lang.Crucible.JVM as CJ
 import Lang.Crucible.LLVM.ArraySizeProfile (FunctionProfile)
@@ -164,53 +161,6 @@ type ProofScriptShellHook =
 ------------------------------------------------------------
 -- Support
 
--- This is used to reject top-level execution of polymorphic
--- expressions. Assumes we aren't inside an uninstantiated forall
--- quantifier. Also assumes the typechecker has already approved the
--- type. This means we know it doesn't contain unbound named type
--- variables. Fail if we encounter a unification var.
---
--- XXX: this serves little purpose. A polymorphic expression must
--- either be a partially applied (or unapplied) polymorphic function,
--- in which case we aren't going to actually execute anything anyway,
--- or be fully applied but have a polymorphic return type, and the
--- only such functions we can have are those that don't return (like
--- "fail") so we don't actually care what they produce. So this code
--- and the check that calls it should probably be removed.
---
--- XXX: also, this is here transiently so that the rejection continues
--- to work while the interaction between the interpreter and the
--- typechecker is rationalized. In the long run, the rejection should
--- really belong only to the repl for repl purposes and the
--- polymorphism check should be part of the currently nonexistent
--- incremental interface to the typechecker. Alternatively, if there
--- are cases that really require rejection of polymorphic expressions
--- at the top level, they also require rejection of polymorphic
--- expressions in nested do-blocks that aren't inside functions, and
--- it can and should all happen inside the typechecker.
---
--- Update: it seems the real issue here is that when you run the
--- typechecker one line at a time, as we do to accomodate the REPL in
--- the absence of a real incremental interface, it quite naturally
--- leaks unification variables that it expects to be picked up by the
--- generalize step of an enclosing let-binding, only there isn't one.
--- There are various things a real incremental interface could do
--- about that, but we don't have one, and the net result is that the
--- the leaked unification variables can't ever be picked up anywhere
--- or substituted if resolved on a later line; they just float out
--- into the ether. So we have this hack to reject them.
-isPolymorphic :: SS.Type -> Bool
-isPolymorphic ty0 = case ty0 of
-    SS.TyCon _pos _tycon -> False
-    SS.TyArray _pos arg -> isPolymorphic arg
-    SS.TyTuple _pos args -> any isPolymorphic args
-    SS.TyRecord _pos fields -> any isPolymorphic fields
-    SS.TyFunc _pos _ params namedParams ret ->
-        any isPolymorphic params || any isPolymorphic namedParams || isPolymorphic ret
-    SS.TyVar _pos _a -> False
-    SS.TyUnifyVar _pos _ix -> True
-    SS.TyApply _pos m arg -> isPolymorphic m || isPolymorphic arg
-
 -- Get the type of an AST element. For now, only patterns because that's
 -- what we're using.
 --
@@ -220,14 +170,23 @@ isPolymorphic ty0 = case ty0 of
 -- types.
 --
 -- XXX: also it should be moved to ASTUtil once we have such a place.
-getType :: SS.Pattern -> SS.Type
-getType pat = case pat of
-    SS.PImplicit _pos ~(Just t) -> t
-    SS.PWild _pos ~(Just t) -> t
-    SS.PVar _allpos _xpos _x ~(Just t) -> t
+getType :: PPS.Opts -> SS.Pattern -> SS.Type
+getType ppopts pat = case pat of
+    SS.PImplicit _pos mt -> demand mt
+    SS.PWild _pos mt -> demand mt
+    SS.PVar _allpos _xpos _x mt -> demand mt
     SS.PTuple tuplepos pats ->
         let prov = SS.TypeFromElement tuplepos SS.TyCtxPat in
-        SS.TyTuple prov $ map getType pats
+        SS.TyTuple prov $ map (getType ppopts) pats
+  where
+    demand mt = case mt of
+      Just t -> t
+      Nothing ->
+          let pat' = SS.ppPattern ppopts pat in
+          panic "getType" [
+              "Pattern has no type",
+              "Pattern: " <> pat'
+          ]
 
 -- Convert some text to an InputText for cryptol-saw-core.
 toInputText :: SS.Pos -> Text -> CEnv.InputText
@@ -380,37 +339,117 @@ popdir = do
 ------------------------------------------------------------
 -- Environment updates
 
--- The second argument (the schema, aka type) is Nothing in most
--- cases, but for Decls is taken from the Decl. This will always be
--- Just s for Decls that have been typechecked, which are the only
--- ones we should be handling here.
---
--- Meanwhile the Maybe Type field of PVar is also always Just ty for
--- patterns that have been typechecked, and the typechecker will have
--- established that the type of the pattern matches the type of the
--- Decl if there is one.
---
--- So we should be able to remove the schema argument (and with it the
--- mess for dividing up a passed-in tuple), but for the moment I'm
--- unwilling to in case there's something weird going on somewhere.
--- For the time being we'll just panic if the pattern type is missing
--- and use it to fill in the schema if there isn't a schema passed
--- down. We could also assert that the schema type and the pattern
--- type actually match, but it's intentionally difficult to do that
--- outside the typechecker and not really worthwhile.
---
--- XXX: at some point clean this up further.
---
--- Update: there _is_ something weird going on. The typechecker wasn't
--- updating the types in patterns after doing its generalize step, so
--- for polymorphic bindings the types in patterns weren't usable. But
--- even after fixing that, using the types in the patterns produces
--- the wrong results -- they are not the same tyvars as the ones that
--- appear in the the schema. There's still something going on in
--- there that I don't understand.
---
-bindPattern :: SS.Rebindable -> SS.Pattern -> Maybe SS.Schema -> Value -> TopLevel ()
-bindPattern rb pat ms v =
+-- | Add a variable to the SAWScript environment. Takes a position
+--   (this will be reported as the definition position later as
+--   needed), the name, whether it's rebindable, optionally a help
+--   text, and the value to store.
+extendEnv :: SS.Pos -> SS.Name -> SS.Rebindable -> Maybe [Text] -> Value -> TopLevel ()
+extendEnv pos name rb doc v = do
+     sc <- asks roSharedContext
+     let ident = Cryptol.mkIdent name
+         modname = Cryptol.packModName [name]
+
+     -- Update the SAWScript environment.
+     Environ varenv ce <- gets rwEnviron
+     rbenv <- gets rwRebindables
+     let (varenv', rbenv') = case rb of
+           SS.ReadOnlyVar ->
+             -- If we replace a rebindable variable at the top level with a
+             -- readonly one, the readonly version in varenv will hide it
+             -- ever after. We ought to remove it from rbenv; however, it's
+             -- not easy to know here whether we're at the top level or not.
+             -- FUTURE: maybe this will become easier in the long run.
+             let ve' = ScopedMap.insert name (pos, v, doc) varenv in
+             (ve', rbenv)
+           SS.RebindableVar ->
+             -- The typechecker restricts this to happen only at the
+             -- top level and only if any existing variable is already
+             -- rebindable, so we don't have to update varenv.
+             let re' = Map.insert name (pos, v) rbenv in
+             (varenv, re')
+
+     -- Mirror the value into the Cryptol environment if appropriate.
+     ce' <-
+       io $ case v of
+         VTerm t ->
+           CEnv.bindExtraVar sc (ident, t) ce
+         VType s ->
+           CEnv.bindTySyn sc (ident, s) ce
+         VInteger n ->
+           CEnv.bindIntegerType sc (ident, n) ce
+         VCryptolModule m ->
+           CEnv.bindExtCryptolModule sc (modname, m) ce
+         VString s ->
+           do tt <- typedTermOfString sc (Text.unpack s)
+              CEnv.bindExtraVar sc (ident, tt) ce
+         VBool b ->
+           do tt <- typedTermOfBool sc b
+              CEnv.bindExtraVar sc (ident, tt) ce
+         _ ->
+           pure ce
+
+     -- Drop the new bits into place.
+     modify (\rw -> rw {
+         rwEnviron = Environ varenv' ce',
+         rwRebindables = rbenv'
+     })
+
+-- | Multiple version of `extendEnv`, for mutually recursive
+--   declaration groups. The argument is a list of arguments for
+--   `extendEnv`... except that the value is a function that
+--   (circularly) takes the resulting environment with all the new
+--   values already added.
+extendEnvMulti :: [(SS.Pos, SS.Name, SS.Rebindable, Maybe [Text], Environ -> Value)] -> TopLevel ()
+extendEnvMulti bindings = do
+
+     -- Update the SAWScript environment.
+     Environ varenv cryenv <- gets rwEnviron
+
+     -- Insert all the bindings at once, and feed the final resulting
+     -- interpreter environment into each value. This circular
+     -- definition only works because of laziness and it's only legal
+     -- when the pieces are in a single let-block.
+     --
+     -- Only allow lambda values because that's the only use case
+     -- (functions in mutually recursive "rec" sets) and it lets us
+     -- ignore the Cryptol environment.
+     --
+     -- Be sure to insert v'' (rather than v) so the checks are
+     -- actually performed.
+     let insert (pos, name, rb, doc, fv) tmpenv =
+             let v = fv environ'
+                 v' = case v of
+                     VLambda{} -> v
+                     _ ->
+                         -- Because we need IO to print values
+                         -- properly, and we can't have IO (or any
+                         -- monad) in here because it will mess up the
+                         -- circular reference, we'll have to
+                         -- ugly-print the value. Should be enough if
+                         -- the panic does ever happen somehow...
+                         panic "extendEnvMulti" [
+                             "Non-lambda value: " <> uglyValue v,
+                             "Source position: " <> ppPosition pos
+                         ]
+                 v'' = case rb of
+                     SS.ReadOnlyVar -> v'
+                     SS.RebindableVar ->
+                         -- "rec" declarations can't be rebindable
+                         panic "extendEnvMulti" [
+                             "Rebindable variable: " <> name,
+                             "Source position: " <> ppPosition pos
+                         ]
+             in
+             ScopedMap.insert name (pos, v'', doc) tmpenv
+         varenv' = foldr insert varenv bindings
+         environ' = Environ varenv' cryenv
+
+     -- Drop the new bits into place.
+     modify (\rw -> rw { rwEnviron = environ' })
+
+-- | Execute a `SS.Pattern` by binding the variables mentioned in it.
+bindPattern :: SS.Rebindable -> SS.Pattern -> Value -> TopLevel ()
+bindPattern rb pat v =
   case pat of
     SS.PImplicit _pos _ ->
       pure ()
@@ -427,18 +466,8 @@ bindPattern rb pat ms v =
       extendEnv xpos x rb Nothing v
     SS.PTuple _pos ps ->
       case v of
-        VTuple vs -> do
-            ppopts <- getPPOpts
-            let mss = case ms of
-                    Nothing ->
-                        repeat Nothing
-                    Just (SS.Forall ks (SS.TyTuple _ ts)) ->
-                        [ Just (SS.Forall ks t) | t <- ts ]
-                    Just t ->
-                        panic "bindPattern" [
-                            "Expected tuple type, got " <> SS.ppSchema ppopts t
-                        ]
-            sequence_ $ zipWith3 (bindPattern rb) ps mss vs
+        VTuple vs ->
+            sequence_ $ zipWith (bindPattern rb) ps vs
         _ -> do
             sc <- getSharedContext
             v' <- liftIO $ ppValue sc v
@@ -576,7 +605,7 @@ applyValues pos funinfo fun args =
             -- value.
             let applyOne (params', namedParams', leftovers) (mbName, arg) = do
                   let dobind param' =
-                        bindPattern SS.ReadOnlyVar param' Nothing arg
+                        bindPattern SS.ReadOnlyVar param' arg
                   case mbName of
                       Nothing ->
                           case params' of
@@ -626,7 +655,7 @@ applyValues pos funinfo fun args =
                     -- realistic alternatives.
                     let bindOneDefault (defl, pat) = do
                           defl' <- interpretExpr defl
-                          bindPattern SS.ReadOnlyVar pat Nothing defl'
+                          bindPattern SS.ReadOnlyVar pat defl'
                     mapM_ bindOneDefault $ Map.elems namedParams'
 
                     -- Run the body.
@@ -990,9 +1019,9 @@ interpretExpr expr =
 -- The bodies are interpreted purely.
 interpretDeclGroup :: (?rcx :: RunCtx) => SS.Rebindable -> SS.DeclGroup -> TopLevel ()
 interpretDeclGroup rebindable dg = case dg of
-    SS.NonRecursive (SS.Decl _ pat mt expr) -> do
+    SS.NonRecursive (SS.Decl _ pat _mt expr) -> do
         v <- interpretExpr expr
-        bindPattern rebindable pat mt v
+        bindPattern rebindable pat v
     SS.Recursive ds -> do
         ppopts <- getPPOpts
         let
@@ -1151,21 +1180,26 @@ interpretMonadAction fromHow v = case v of
   _ -> pure v
 
 
--- Eval a statement from a do-block. This happens in some monad; we
--- only come here once the monad action is executed. Therefore, we can
--- execute binds: if we get a do-block back, execute it recursively.
--- (Such a do-block must be in the same monad in order to be well
--- typed.)
+-- Eval a statement. This happens in some monad; we only come here
+-- once the monad action is executed. Therefore, we can execute binds:
+-- if we get a do-block back, execute it recursively.  (Such a
+-- do-block must be in the same monad in order to be well typed.)
 --
 -- In let-bindings the RHS is evaluated purely.
 --
-interpretDoStmt :: forall m. (InterpreterMonad m, ?rcx :: RunCtx) => SS.Stmt -> m ()
-interpretDoStmt stmt =
-    -- XXX are the uses of push/popPosition here suitable? not super clear
+interpretStmt ::
+    forall m. (InterpreterMonad m, ?rcx :: RunCtx) =>
+    Bool {-^ whether to print non-unit result values -} ->
+    SS.Stmt ->
+    m ()
+interpretStmt printBinds stmt =
     case stmt of
       SS.StmtBind pos pat e -> do
+          ppopts <- liftTopLevel getPPOpts
+
           -- Execute the expression purely first. ("purely")
           baseVal :: Value <- liftTopLevel $ interpretExpr e
+
           -- Now bind the resulting value to execute it.
           --
           -- No trace frames here because the logic is inside
@@ -1174,23 +1208,71 @@ interpretDoStmt stmt =
           result :: Value <- bindMonadAction pos baseVal
           -- Bind (in the name-binding, not monad-binding sense) the
           -- result to the pattern.
-          liftTopLevel $ bindPattern SS.ReadOnlyVar pat Nothing result
-      SS.StmtLet _pos rebindable dg -> do
+          liftTopLevel $ bindPattern SS.ReadOnlyVar pat result
+
+          -- When in the repl, print the result.
+          when printBinds $ do
+              -- Fetch the type from the pattern. The typechecker will
+              -- have filled it in there for us.
+              --
+              -- Note that this type won't include the current monad
+              -- type, because it's the type of the value that the
+              -- pattern on the left of <- is trying to bind.
+              let ty = getType ppopts pat
+
+              -- Extract the variable, if any, from the pattern. If
+              -- there isn't any single variable use "it".
+              let name = case pat of
+                    SS.PImplicit _patpos _t -> "it"
+                    SS.PWild _patpos _t -> "it"
+                    SS.PVar _patpos _xpos x _t -> x
+                    SS.PTuple _patpos _pats -> "it"
+
+              -- Print non-unit result if it was not bound to a variable
+              -- (PImplicit is when not bound, PWild is when someone wrote _ <-
+              -- e, and in the latter case we can assume they meant to throw
+              -- away the value.)
+              case pat of
+                SS.PImplicit _ _ | not (isVUnit result) ->
+                  liftTopLevel $
+                  do sc <- getSharedContext
+                     result' <- liftIO $ ppValue sc result
+                     printOutLnTop Info (Text.unpack result')
+                _ -> return ()
+
+              -- Print function type if result was a function
+              case ty of
+                SS.TyFunc{} -> liftTopLevel $ do
+                  let ty' = SS.ppType ppopts ty
+                  printOutLnTop Info $ Text.unpack $ name <> " : " <> ty'
+                _ -> return ()
+
+      SS.StmtLet _pos rebindable dg ->
           -- Process the declarations
           liftTopLevel $ interpretDeclGroup rebindable dg
       SS.StmtCode _ spos str -> do
           liftTopLevel $ do
             sc <- getSharedContext
             ce <- getCryptolEnv
-            let str' = toInputText spos str
-            ce' <- io $ CEnv.parseDecls sc ce str'
+            ce' <- io $ CEnv.parseDecls sc ce $ toInputText spos str
             setCryptolEnv ce'
-      SS.StmtImport _ _ ->
-          fail "block-level import unimplemented"
+      SS.StmtImport _pos imp ->
+          liftTopLevel $ do
+            sc <- getSharedContext
+            cenv <- getCryptolEnv
+            when (iIsBacktick imp) $ do
+                fail "Backtick imports are not yet supported"
+            let mLoc  = iModule imp
+                qual  = iAs imp
+                spec  = iSpec imp
+                isSub = iIsSubmodule imp
+            cenv' <- io $ CEnv.importCryptolModule
+                            sc cenv mLoc qual isSub CEnv.PublicAndPrivate spec
+            setCryptolEnv cenv'
       SS.StmtInclude pos _file _once ->
-          panic "interpretDoStmt" [
+          panic "interpretStmt" [
               "Leftover unresolved include statement",
-              "Position: " <> Text.pack (show pos)
+              "Position: " <> ppPosition pos
           ]
       SS.StmtTypedef _ _ _name _ty ->
           -- don't need to do anything, the typechecker does it all
@@ -1253,143 +1335,10 @@ interpretDoStmts (stmts, lastexpr) =
 
       stmt : more -> do
           -- Execute the expression and update the environment
-          interpretDoStmt stmt
+          interpretStmt False stmt
           -- Run the rest of the block with the updated environment
           v <- interpretDoStmts (more, lastexpr)
           return v
-
--- Execute a top-level bind.
-processStmtBind ::
-  (InterpreterMonad m, ?rcx :: RunCtx) =>
-  Bool ->
-  SS.Pos ->
-  SS.Pattern ->
-  SS.Expr ->
-  m ()
-processStmtBind printBinds pos pat expr = do
-
-  -- Eval the expression
-  baseVal <- liftTopLevel $ interpretExpr expr
-
-  -- Fetch the type from the pattern. The typechecker will have filled
-  -- it in there for us.
-  --
-  -- Note that this type won't include the current monad type, because
-  -- it's the type of the value that the pattern on the left of <- is
-  -- trying to bind.
-  let ty = getType pat
-
-  -- Reject polymorphic values. XXX: as noted above this should either
-  -- be inside the typechecker or restricted to the repl.
-  when (isPolymorphic ty) $ do
-      ppopts <- liftTopLevel $ getPPOpts
-      fail $ "Not a monomorphic type: " ++ Text.unpack (SS.ppType ppopts ty)
-
-  -- Now bind the resulting value using bindMonadAction.
-  --
-  -- No trace frames here because the logic is inside
-  -- interpretMonadAction and fromValue (for the interpreter and
-  -- Haskell-level execution respectively).
-  --
-  result <- bindMonadAction pos baseVal
-
-  --io $ putStrLn $ "Top-level bind: " ++ show mx
-  --showCryptolEnv
-
-  -- When in the repl, print the result.
-  when printBinds $ do
-
-    -- Extract the variable, if any, from the pattern. If there isn't
-    -- any single variable use "it".
-    let name = case pat of
-          SS.PImplicit _patpos _t -> "it"
-          SS.PWild _patpos _t -> "it"
-          SS.PVar _patpos _xpos x _t -> x
-          SS.PTuple _patpos _pats -> "it"
-
-    -- Print non-unit result if it was not bound to a variable
-    -- (PImplicit is when not bound, PWild is when someone wrote _ <-
-    -- e, and in the latter case we can assume they meant to throw
-    -- away the value.)
-    case pat of
-      SS.PImplicit _ _ | not (isVUnit result) ->
-        liftTopLevel $
-        do sc <- getSharedContext
-           result' <- liftIO $ ppValue sc result
-           printOutLnTop Info (Text.unpack result')
-      _ -> return ()
-
-    -- Print function type if result was a function
-    case ty of
-      SS.TyFunc{} -> liftTopLevel $ do
-        ppopts <- getPPOpts
-        let ty' = SS.ppType ppopts ty
-        printOutLnTop Info $ Text.unpack $ name <> " : " <> ty'
-      _ -> return ()
-
-  liftTopLevel $ bindPattern SS.ReadOnlyVar pat (Just (SS.tMono ty)) result
-
--- | Interpret a top-level statement in an interpreter monad (any of the SAWScript monads)
---   This duplicates the logic in interpretDoStmt for no particularly good reason.
---
---   Note: we pass around the `TCIncremental` handle because it can't
---   live in the monad state as long as that comes from saw-central.
-interpretTopStmt :: (InterpreterMonad m, ?rcx :: RunCtx) =>
-  Bool {-^ whether to print non-unit result values -} ->
-  TCIncremental ->
-  SS.Stmt ->
-  m TCIncremental
-interpretTopStmt printBinds tcenv stmt = do
-  case stmt of
-
-    SS.StmtBind pos pat expr -> do
-      -- Note that while liftTopLevel $ processStmtBind will typecheck,
-      -- that runs it in TopLevel and not the current monad, which might
-      -- be ProofScript, and then things come unstuck. See #2494.
-      processStmtBind printBinds pos pat expr
-
-    SS.StmtLet _pos rebindable dg ->
-      liftTopLevel $ interpretDeclGroup rebindable dg
-
-    SS.StmtCode _ spos str ->
-      liftTopLevel $ do
-         sc <- getSharedContext
-         cenv <- getCryptolEnv
-         --io $ putStrLn $ "Processing toplevel code: " ++ show str
-         --showCryptolEnv
-         cenv' <- io $ CEnv.parseDecls sc cenv $ toInputText spos str
-         setCryptolEnv cenv'
-         --showCryptolEnv
-
-    SS.StmtImport _ imp ->
-      liftTopLevel $ do
-         sc <- getSharedContext
-         cenv <- getCryptolEnv
-         --showCryptolEnv
-         when (iIsBacktick imp) $ do
-             fail "Backtick imports are not yet supported"
-         let mLoc  = iModule imp
-             qual  = iAs imp
-             spec  = iSpec imp
-             isSub = iIsSubmodule imp
-         cenv' <- io $ CEnv.importCryptolModule
-                         sc cenv mLoc qual isSub CEnv.PublicAndPrivate spec
-         setCryptolEnv cenv'
-         --showCryptolEnv
-
-    SS.StmtInclude pos _file _once ->
-      panic "interpretTopStmt" [
-          "Leftover unresolved include statement",
-          "Position: " <> Text.pack (show pos)
-      ]
-
-    SS.StmtTypedef _ _ _name _ty ->
-      -- don't need to do anything, the typechecker does it all
-      pure ()
-    SS.StmtPushdir _ dir -> liftTopLevel $ pushdir dir
-    SS.StmtPopdir _ -> liftTopLevel popdir
-
-  return tcenv
 
 -- | Interpret multiple (syntactic top-level) statements in an
 --   interpreter monad. In practice this will be only the REPL monads,
@@ -1403,24 +1352,19 @@ interpretReplStmts ::
     InterpreterMonad m =>
     TopLevelShellHook ->
     ProofScriptShellHook ->
-    TCIncremental ->
     [SS.Stmt] ->
-    m TCIncremental
-interpretReplStmts tlhook pshook tcenv stmts = do
+    m ()
+interpretReplStmts tlhook pshook stmts = do
   let printBinds = True
   let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
-  -- foldlM's function arg takes TCIncremental -> Stmt -> m TCIncremental
-  -- so we can use interpretTopStmt directly
-  foldlM (interpretTopStmt printBinds) tcenv stmts
+  mapM_ (interpretStmt printBinds) stmts
 
 -- | Hook for AutoMatch
 stmtInterpreter :: StmtInterpreter
 stmtInterpreter ro _rw stmts = do
   -- What AutoMatch provides is supposed to be a full script for the
-  -- syntactic top level, not a do-block. Run it with interpretTopStmt
-  -- so as to (a) get the right behavior (as long as interpretTopStmt
-  -- and interpretDoStmt are different, which they are) and (b) avoid
-  -- needing to provide a block result value.
+  -- syntactic top level, not a do-block. Run it with interpretStmt so
+  -- as to avoid needing to provide a block result value.
   --
   -- XXX what scope should this use? Prior to #2720 it substituted an
   -- empty "local environment" for the current "local environment",
@@ -1447,7 +1391,7 @@ stmtInterpreter ro _rw stmts = do
   -- however, let's keep the user's printing options
   ppopts <- scGetPPOpts $ roSharedContext ro
 
-  let (msgs, (stmts', tcenv')) = Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts
+  let (msgs, (stmts', _tcenv')) = Ty.checkStmts ppopts tcenv Ty.InTopLevel stmts
   let dispatch msg = case msg of
         Ty.Error pos msg' -> Cons.errDP' pos msg'
         Ty.Warning pos msg' -> Cons.warnP' pos msg'
@@ -1459,7 +1403,7 @@ stmtInterpreter ro _rw stmts = do
   Cons.checkFail
 
   let ?rcx = RunCtx { rcxTLHook = tlhook, rcxPSHook = pshook }
-  let m = foldlM (interpretTopStmt False) tcenv' stmts'
+  let m = mapM_ (interpretStmt False) stmts'
   _ <- runTopLevel m ro' rw'
   return ()
 
@@ -1508,24 +1452,21 @@ interpretFile tlhook pshook tcenv0 file runMain =
                 panic "interpretFile" ["Last statement of file not a popdir"]
 
       -- Run a statement, using the Nothing slot to call `runMain`.
-      let runStmt tcenv ms = case ms of
+      let runStmt ms = case ms of
             Nothing -> do
                 -- Note that interpretMain calls a function and can't
                 -- update tcenv; it only uses it at all to inspect the
                 -- type of the main it finds.
-                when runMain $ interpretMain tcenv
-                pure tcenv
+                when runMain $ interpretMain tcenv1
             Just s ->
-                stmtWithPrint tcenv s
+                stmtWithPrint s
 
       -- Run all the statements, including any "main".
-      -- Discard the ultimate typechecker environment, because we're
-      -- done with it when we get to the end of the file.
-      _tcenv' <- foldlM runStmt tcenv1 stmts'
+      mapM_ runStmt stmts'
 
       writeVerificationSummary
 
-    stmtWithPrint tcenv s = do
+    stmtWithPrint s = do
       let withPos str =
             unlines $ ("[output] at " ++ show (SS.getPos s) ++ ": ") :
                       map (\l -> "\t"  ++ l) (lines str)
@@ -1534,9 +1475,9 @@ interpretFile tlhook pshook tcenv0 file runMain =
         let wrapPrint oldFn = \lvl str -> oldFn lvl (withPos str)
             withPrint opts = opts { printOutFn = wrapPrint (printOutFn opts) }
         in
-        withOptions withPrint (interpretTopStmt False tcenv s)
+        withOptions withPrint (interpretStmt False s)
       else
-        interpretTopStmt False tcenv s
+        interpretStmt False s
 
 -- | Evaluate the value called 'main' from the current environment.
 interpretMain :: (?rcx :: RunCtx) => TCIncremental -> TopLevel ()
