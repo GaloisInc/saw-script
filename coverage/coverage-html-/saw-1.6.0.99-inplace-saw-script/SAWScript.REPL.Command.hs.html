@@ -442,10 +442,10 @@ span.spaces    { background: white }
 <span class="lineno">  423 </span><span class="spaces">  </span><span class="istickedoff">(stmts, tcenv1) &lt;- liftTopLevel $ liftIO $</span>
 <span class="lineno">  424 </span><span class="spaces">          </span><span class="istickedoff">Loader.readREPLText sc opts <span class="nottickedoff">ppopts</span> replFileName tcenv0 ctx str</span>
 <span class="lineno">  425 </span><span class="spaces">  </span><span class="istickedoff">mbPst &lt;- getProofState</span>
-<span class="lineno">  426 </span><span class="spaces">  </span><span class="istickedoff">tcenv2 &lt;- case mbPst of</span>
-<span class="lineno">  427 </span><span class="spaces">      </span><span class="istickedoff">Nothing -&gt; liftTopLevel (interpretReplStmts <span class="nottickedoff">tlhook</span> <span class="nottickedoff">pshook</span> tcenv1 stmts)</span>
-<span class="lineno">  428 </span><span class="spaces">      </span><span class="istickedoff">Just _  -&gt; liftProofScript (interpretReplStmts <span class="nottickedoff">tlhook</span> <span class="nottickedoff">pshook</span> tcenv1 stmts)</span>
-<span class="lineno">  429 </span><span class="spaces">  </span><span class="istickedoff">putTCIncremental tcenv2</span></span>
+<span class="lineno">  426 </span><span class="spaces">  </span><span class="istickedoff">case mbPst of</span>
+<span class="lineno">  427 </span><span class="spaces">      </span><span class="istickedoff">Nothing -&gt; liftTopLevel (interpretReplStmts <span class="nottickedoff">tlhook</span> <span class="nottickedoff">pshook</span> stmts)</span>
+<span class="lineno">  428 </span><span class="spaces">      </span><span class="istickedoff">Just _  -&gt; liftProofScript (interpretReplStmts <span class="nottickedoff">tlhook</span> <span class="nottickedoff">pshook</span> stmts)</span>
+<span class="lineno">  429 </span><span class="spaces">  </span><span class="istickedoff">putTCIncremental tcenv1</span></span>
 <span class="lineno">  430 </span>
 <span class="lineno">  431 </span>
 <span class="lineno">  432 </span>------------------------------------------------------------
