@@ -1,0 +1,235 @@
+Note: Loading file "test.saw"
+Module: test.bc
+Types:
+  %struct.pair = type { ptr, i32 }
+Globals:
+
+External references:
+
+Definitions:
+  i32 @next(i32 %0)
+  void @swap(ptr %0, ptr %1)
+  void @increment(ptr %0, i16 %1)
+  void @increment1(ptr %0)
+  i16 @get_first(ptr %0)
+  void @set_first(ptr %0, i16 %1)
+Working spec for method 'get_first'
+Verifying get_first...
+Simulating get_first...
+Checking proof obligations get_first...
+Proof succeeded! get_first
+Working spec for method 'increment'
+Verifying increment...
+Simulating increment...
+Checking proof obligations increment...
+Proof succeeded! increment
+llvm_points_to with non-monomorphic type
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_points_to
+   test.saw:61:10-61:47 in spec
+   test.saw:23:41-23:45 in (callback)
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:58:1-63:4 (at top level)
+typeOfSetupValue: expected monomorphic term; instead got  {a} (Literal 0 a) => a
+
+llvm_points_to with Integer type
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_points_to
+   test.saw:69:10-69:57 in spec
+   test.saw:23:41-23:45 in (callback)
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:66:1-71:4 (at top level)
+SAW doesn't yet support translating Cryptol's integer type(s) into crucible-llvm's type system.
+
+llvm_points_to with wrong type
+== Anticipated failure message ==
+types not memory-compatible:
+i16
+i8
+
+
+llvm_points_to with non-pointer lhs
+== Anticipated failure message ==
+lhs not a pointer type: i16
+llvm_points_to with null pointer
+== Anticipated failure message ==
+lhs not a valid pointer type: void*
+Details:
+Expected memory type
+void
+
+
+multiple points_to preconditions on same pointer
+== Anticipated failure message ==
+Multiple points-to preconditions on same pointer
+llvm_return declaration on void function
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:116:1-125:4 (at top level)
+Return value specified, but function increment has void return type
+
+llvm_return declaration with non-monomorphic type
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:128:1-138:4 (at top level)
+typeOfSetupValue: expected monomorphic term; instead got  {a} (Literal 0 a) => a
+
+llvm_return declaration with non-LLVM type
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:141:1-151:4 (at top level)
+SAW doesn't yet support translating Cryptol's integer type(s) into crucible-llvm's type system.
+
+llvm_return declaration with wrong type
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:154:1-164:4 (at top level)
+Incompatible types for return value when verifying get_first
+Expected: i16
+but given value of type: i32
+
+
+Missing llvm_return declaration on non-void function
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:167:1-176:4 (at top level)
+Missing return value specification for function with non-void return type
+Expected: i16
+
+
+Duplicate llvm_return declaration
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_return
+   test.saw:189:5-189:29 in spec
+   test.saw:23:41-23:45 in (callback)
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:179:1-190:4 (at top level)
+crucible_return: duplicate return value specification
+
+Missing llvm_execute_func declaration
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:193:1-203:4 (at top level)
+Missing llvm_execute_func specification when verifying get_first
+
+Duplicate llvm_execute_func declaration
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_execute_func
+   test.saw:216:5-216:30 in spec
+   test.saw:23:41-23:45 in (callback)
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:206:1-217:4 (at top level)
+duplicate execute_func declaration
+
+Too few arguments in llvm_execute_func declaration
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:220:1-228:4 (at top level)
+Argument 1 unspecified when verifying "increment"
+
+Too many arguments in llvm_execute_func declaration
+KNOWN FALSE POSITIVE:
+Assume override increment
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:28:12-28:35 in (callback)
+   (builtin) in fails
+   test.saw:28:5-28:35 in KNOWN_FALSE_POSITIVE
+   test.saw:231:1-239:4 (at top level)
+Expected failure, but succeeded instead!
+
+Non-monomorphic term in llvm_execute_func declaration
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:242:1-249:4 (at top level)
+typeOfSetupValue: expected monomorphic term; instead got  {a} (Literal 0 a) => a
+
+Non-LLVM type in llvm_execute_func declaration
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:252:1-259:4 (at top level)
+SAW doesn't yet support translating Cryptol's integer type(s) into crucible-llvm's type system.
+
+Type size mismatch in llvm_execute_func declaration
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:262:1-270:4 (at top level)
+Type mismatch in argument 1 when verifying "increment"
+Argument is declared with type: i16
+but provided argument has incompatible type: i32
+Note: this may be because the signature of your function changed during compilation. If using Clang, check the signature in the disassembled .ll file.
+
+
+Pointer/bitvector mismatch in llvm_execute_func declaration
+== Anticipated failure message ==
+Stack trace:
+   (builtin) in llvm_unsafe_assume_spec
+   test.saw:23:10-23:45 in (callback)
+   (builtin) in fails
+   test.saw:23:3-23:45 in check_fails
+   test.saw:273:1-281:4 (at top level)
+Type mismatch in argument 0 when verifying "increment"
+Argument is declared with type: ptr
+but provided argument has incompatible type: i32
+Note: this may be because the signature of your function changed during compilation. If using Clang, check the signature in the disassembled .ll file.
+
+
+DONE!
